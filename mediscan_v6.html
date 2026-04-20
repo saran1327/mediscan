@@ -1,0 +1,2573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>MediScan AI — Find Doctors Near You</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<!-- Leaflet CSS — multiple fallbacks -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css"
+      onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'"/>
+<script>
+/* Leaflet loader with CDN fallbacks */
+(function loadLeaflet(urls, i) {
+  var s = document.createElement('script');
+  s.src = urls[i];
+  s.crossOrigin = 'anonymous';
+  s.onerror = function() { if (i + 1 < urls.length) loadLeaflet(urls, i + 1); };
+  document.head.appendChild(s);
+})([
+  'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+], 0);
+</script>
+<!-- Lucide removed: all icons are inline SVG -->
+<style>
+/* ── RESET & VARIABLES ─────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --navy: #0a1628;
+  --navy2: #0f2044;
+  --blue: #1a56db;
+  --cyan: #06b6d4;
+  --teal: #0d9488;
+  --amber: #f59e0b;
+  --amber2: #d97706;
+  --green: #10b981;
+  --red: #ef4444;
+  --white: #ffffff;
+  --gray50: #f8fafc;
+  --gray100: #f1f5f9;
+  --gray200: #e2e8f0;
+  --gray400: #94a3b8;
+  --gray600: #475569;
+  --gray800: #1e293b;
+  --font-display: 'Syne', sans-serif;
+  --font-body: 'DM Sans', sans-serif;
+  --shadow-lg: 0 10px 40px rgba(0,0,0,.18);
+  --shadow-xl: 0 20px 60px rgba(0,0,0,.25);
+  --radius: 16px;
+  --radius-lg: 24px;
+}
+html { font-family: var(--font-body); font-size: 15px; }
+body { background: var(--gray50); color: var(--gray800); overflow-x: hidden; }
+a { text-decoration: none; color: inherit; }
+button { cursor: pointer; border: none; outline: none; background: none; font-family: inherit; }
+input { font-family: inherit; }
+img { max-width: 100%; }
+
+/* ── PAGES ─────────────────────────────────────────────────── */
+.page { display: none; min-height: 100vh; }
+.page.active { display: block; }
+
+/* ── ANIMATIONS ────────────────────────────────────────────── */
+@keyframes fadeUp   { from{ opacity:0; transform:translateY(18px); } to{ opacity:1; transform:translateY(0); } }
+@keyframes fadeIn   { from{ opacity:0; } to{ opacity:1; } }
+@keyframes float    { 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-10px); } }
+@keyframes spin     { to{ transform:rotate(360deg); } }
+@keyframes spinRev  { to{ transform:rotate(-360deg); } }
+@keyframes pulse    { 0%,100%{ transform:scale(1); opacity:.8; } 50%{ transform:scale(1.4); opacity:0; } }
+@keyframes scanLine { 0%,100%{ top:8%; } 50%{ top:82%; } }
+@keyframes shimmer  { 0%{ background-position:-300px 0; } 100%{ background-position:300px 0; } }
+@keyframes badgePulse { 0%,100%{ box-shadow:0 0 0 0 rgba(6,182,212,.4); } 50%{ box-shadow:0 0 0 10px rgba(6,182,212,0); } }
+@keyframes ringGlow { 0%,100%{ filter:drop-shadow(0 0 6px rgba(26,86,219,.4)); } 50%{ filter:drop-shadow(0 0 18px rgba(26,86,219,.8)); } }
+@keyframes appear { from{ opacity:0; transform:scale(.96); } to{ opacity:1; transform:scale(1); } }
+.anim-fade-up  { animation: fadeUp .5s ease both; }
+.anim-float    { animation: float 5s ease-in-out infinite; }
+.anim-spin     { animation: spin 1s linear infinite; }
+
+/* ══════════════════════════════════════════════
+   HOME PAGE
+══════════════════════════════════════════════ */
+#page-home {
+  background: linear-gradient(135deg, #0a1628 0%, #0f2044 45%, #0d2b55 100%);
+  padding: 32px 16px 60px;
+  position: relative;
+  overflow: hidden;
+}
+#page-home::before {
+  content: '';
+  position: absolute;
+  top: -200px; right: -200px;
+  width: 600px; height: 600px;
+  background: radial-gradient(circle, rgba(6,182,212,.12) 0%, transparent 70%);
+  pointer-events: none;
+}
+#page-home::after {
+  content: '';
+  position: absolute;
+  bottom: -100px; left: -100px;
+  width: 400px; height: 400px;
+  background: radial-gradient(circle, rgba(26,86,219,.1) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.home-container { max-width: 900px; margin: 0 auto; position: relative; z-index: 1; }
+
+/* location bar */
+.location-bar {
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: var(--radius);
+  padding: 16px 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  backdrop-filter: blur(12px);
+  animation: fadeUp .4s ease both;
+}
+.location-icon { color: var(--cyan); animation: float 4s ease-in-out infinite; }
+.location-bar p { color: rgba(255,255,255,.7); font-size: .8rem; margin-bottom: 2px; }
+.location-bar h3 { color: #fff; font-weight: 700; font-size: 1rem; font-family: var(--font-display); }
+.location-bar .spin-icon { margin-left: auto; color: #fbbf24; }
+
+/* scanner banner */
+.scanner-banner {
+  background: linear-gradient(135deg, #0d9488, #0891b2);
+  border: 1px solid rgba(6,182,212,.3);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s;
+  animation: fadeUp .4s .1s ease both, badgePulse 3s 1s ease-in-out infinite;
+}
+.scanner-banner:hover { transform: scale(1.01); box-shadow: 0 8px 40px rgba(6,182,212,.3); }
+.scanner-banner .scan-emoji { font-size: 2.8rem; }
+.scanner-banner h2 { color: #fff; font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; }
+.scanner-banner p  { color: rgba(255,255,255,.75); font-size: .78rem; margin-top: 3px; }
+.scanner-banner .scan-btn {
+  margin-left: auto; background: rgba(255,255,255,.18); color: #fff;
+  border: 1px solid rgba(255,255,255,.3); padding: 9px 18px;
+  border-radius: 10px; font-weight: 700; font-size: .78rem; white-space: nowrap;
+  transition: background .2s;
+}
+.scanner-banner:hover .scan-btn { background: rgba(255,255,255,.28); }
+
+/* main card */
+.main-card {
+  background: #fff;
+  border-radius: var(--radius-lg);
+  padding: 48px 40px;
+  box-shadow: var(--shadow-xl);
+  text-align: center;
+  animation: fadeUp .4s .2s ease both;
+}
+@media(max-width:600px){ .main-card{ padding:32px 20px; } }
+
+/* logo */
+.logo-wrap { display: flex; flex-direction: column; align-items: center; margin-bottom: 24px; }
+.logo-svg-wrap { animation: ringGlow 4s ease-in-out infinite, float 5s ease-in-out infinite; }
+.logo-ring { animation: spin 8s linear infinite; transform-origin: 50px 50px; }
+.logo-ring-rev { animation: spinRev 6s linear infinite; transform-origin: 50px 50px; }
+
+.logo-title {
+  font-family: var(--font-display);
+  font-size: 2.4rem; font-weight: 800;
+  background: linear-gradient(135deg, #1e3a5f 0%, #1a56db 55%, #06b6d4 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-top: 10px; line-height: 1;
+}
+.logo-title span { -webkit-text-fill-color: var(--amber2); }
+.logo-sub { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.logo-sub .line { flex:1; height:1px; background: linear-gradient(to right, transparent, var(--amber)); max-width: 60px; }
+.logo-sub p { color: var(--amber2); font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+
+.home-tagline { color: var(--cyan); font-weight: 700; font-size: 1.15rem; margin-bottom: 8px; }
+.home-desc { color: var(--gray400); font-size: .88rem; margin-bottom: 36px; max-width: 500px; margin-left: auto; margin-right: auto; }
+
+/* search box */
+.search-box {
+  background: linear-gradient(135deg, #eff6ff, #ecfeff);
+  border: 2px solid #bfdbfe;
+  border-radius: var(--radius);
+  padding: 28px 28px 24px;
+}
+.search-label { color: #1d4ed8; font-weight: 700; font-size: 1rem; margin-bottom: 14px; }
+.search-input-wrap { position: relative; margin-bottom: 16px; }
+.search-input-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #60a5fa; width: 18px; height: 18px; }
+.search-input {
+  width: 100%; border: 2px solid #93c5fd; border-radius: 12px;
+  padding: 14px 44px 14px 42px; font-size: .95rem;
+  transition: border-color .2s, box-shadow .2s; background: #fff;
+}
+.search-input:focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(26,86,219,.12); outline: none; }
+.search-clear {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+  color: var(--gray400); background: none; border: none; cursor: pointer;
+  display: none;
+}
+.search-clear.visible { display: block; }
+
+/* suggestions */
+.suggestions-dropdown {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+  background: #fff; border: 2px solid #bfdbfe; border-radius: 12px;
+  box-shadow: var(--shadow-lg); z-index: 100; overflow: hidden; display: none;
+}
+.suggestions-dropdown.visible { display: block; animation: appear .2s ease both; }
+.sugg-header { padding: 9px 16px; background: #eff6ff; border-bottom: 1px solid #dbeafe; }
+.sugg-header p { color: #1d4ed8; font-size: .72rem; font-weight: 700; }
+.sugg-item {
+  width: 100%; text-align: left; padding: 10px 16px;
+  border-bottom: 1px solid #f8fafc; font-size: .88rem; color: var(--gray800);
+  transition: background .15s; display: flex; align-items: center; gap: 10px;
+}
+.sugg-item:hover { background: #eff6ff; }
+.sugg-item:last-child { border-bottom: none; }
+.sugg-dot { color: #60a5fa; font-size: .8rem; }
+
+.search-submit {
+  background: linear-gradient(135deg, var(--cyan), var(--blue));
+  color: #fff; padding: 14px 36px; border-radius: 12px;
+  font-weight: 700; font-size: .95rem; transition: transform .15s, box-shadow .15s;
+  display: inline-flex; align-items: center; gap: 8px;
+  box-shadow: 0 4px 20px rgba(26,86,219,.3);
+}
+.search-submit:hover { transform: scale(1.04); box-shadow: 0 8px 30px rgba(26,86,219,.4); }
+
+/* chips */
+.chips-section { margin-top: 18px; }
+.chips-label { color: var(--gray400); font-size: .75rem; margin-bottom: 8px; }
+.chips-wrap { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; }
+.chip {
+  background: #fff; border: 1.5px solid #bfdbfe; color: #1d4ed8;
+  padding: 6px 14px; border-radius: 999px; font-size: .72rem; font-weight: 700;
+  transition: all .15s; cursor: pointer;
+}
+.chip:hover { background: #eff6ff; border-color: #93c5fd; box-shadow: 0 2px 10px rgba(26,86,219,.1); }
+
+/* ══════════════════════════════════════════════
+   HOSPITALS / MAPS PAGE
+══════════════════════════════════════════════ */
+#page-maps { background: var(--gray100); }
+
+.results-header {
+  background: linear-gradient(135deg, #1a56db, #0891b2);
+  color: #fff; padding: 16px 20px;
+  position: sticky; top: 0; z-index: 50;
+  box-shadow: 0 4px 20px rgba(26,86,219,.3);
+}
+.results-header-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.results-symptom-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.symptom-tag { background: rgba(255,255,255,.2); color: #fff; padding: 3px 12px; border-radius: 999px; font-size: .7rem; font-weight: 700; text-transform: capitalize; }
+.header-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.hdr-btn {
+  padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: .72rem;
+  display: inline-flex; align-items: center; gap: 5px; transition: all .15s;
+}
+.hdr-btn-white { background: rgba(255,255,255,.95); color: #1a56db; }
+.hdr-btn-white:hover { background: #fff; }
+.hdr-btn-teal  { background: #0d9488; color: #fff; }
+.hdr-btn-teal:hover { background: #0f766e; }
+.hdr-btn-red   { background: #dc2626; color: #fff; }
+.hdr-btn-red:hover { background: #b91c1c; }
+
+.results-body { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+.results-grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+@media(max-width:900px){ .results-grid { grid-template-columns: 1fr; } }
+
+/* Map */
+.map-container {
+  background: #fff; border-radius: var(--radius); overflow: hidden;
+  box-shadow: var(--shadow-lg); margin-bottom: 16px; position: relative;
+}
+
+/* Hospital cards */
+.hospitals-section h2 { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; color: var(--gray800); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.hospital-card {
+  background: #fff; border-radius: var(--radius); padding: 18px;
+  margin-bottom: 12px; border: 2px solid transparent; cursor: pointer;
+  transition: transform .15s, box-shadow .15s, border-color .15s;
+  box-shadow: 0 2px 12px rgba(0,0,0,.06);
+  animation: fadeUp .3s ease both;
+}
+.hospital-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.hospital-card.selected { border-color: var(--blue); box-shadow: 0 4px 24px rgba(26,86,219,.2); }
+.hospital-card-top { display: flex; align-items: flex-start; gap: 14px; }
+.hospital-rank {
+  width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; color: #fff; font-weight: 800; font-size: .85rem; flex-shrink: 0;
+}
+.rank-1 { background: linear-gradient(135deg, #ef4444, #dc2626); }
+.rank-n { background: linear-gradient(135deg, #1a56db, #0891b2); }
+.hospital-info { flex: 1; min-width: 0; }
+.hospital-name { font-family: var(--font-display); font-weight: 700; font-size: .95rem; color: var(--gray800); }
+.hospital-addr { color: var(--gray400); font-size: .72rem; margin-top: 3px; }
+.hospital-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.htag { padding: 3px 9px; border-radius: 999px; font-size: .65rem; font-weight: 700; }
+.htag-type { background: #eff6ff; color: #1d4ed8; }
+.htag-spec { background: #f5f3ff; color: #7c3aed; }
+.htag-emg  { background: #fef2f2; color: #dc2626; }
+.hospital-meta { text-align: right; flex-shrink: 0; }
+.hospital-dist { font-weight: 800; font-size: 1.1rem; color: #f97316; }
+.hospital-rating { color: #f59e0b; font-weight: 700; font-size: .82rem; margin-top: 2px; }
+.hospital-price { font-size: .72rem; font-weight: 700; margin-top: 3px; }
+.price-High   { color: #dc2626; }
+.price-Medium { color: #d97706; }
+.price-Low    { color: #059669; }
+.hospital-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.haction-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 8px 12px; border-radius: 9px; font-size: .72rem; font-weight: 700;
+  transition: all .15s;
+}
+.haction-call { background: #059669; color: #fff; }
+.haction-call:hover { background: #047857; }
+.haction-web  { background: #1a56db; color: #fff; }
+.haction-web:hover { background: #1e40af; }
+.haction-map  { background: #ea580c; color: #fff; }
+.haction-map:hover { background: #c2410c; }
+.hospital-expand { display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--gray100); }
+.hospital-expand.visible { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; animation: appear .3s ease both; }
+@media(max-width:500px){ .hospital-expand.visible { grid-template-columns: repeat(2,1fr); } }
+.exp-stat { border-radius: 10px; padding: 10px; text-align: center; }
+.exp-stat p:first-child { font-weight: 700; font-size: .88rem; }
+.exp-stat p:last-child  { font-size: .65rem; color: var(--gray400); margin-top: 2px; }
+.exp-blue { background: #eff6ff; color: #1d4ed8; }
+.exp-green{ background: #ecfdf5; color: #059669; }
+.exp-purp { background: #f5f3ff; color: #7c3aed; }
+.exp-oran { background: #fff7ed; color: #ea580c; }
+
+/* Sidebar */
+.sidebar { display: flex; flex-direction: column; gap: 16px; }
+.sidebar-card { background: #fff; border-radius: var(--radius); padding: 18px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+.sidebar-card h3 { font-family: var(--font-display); font-size: .88rem; font-weight: 700; color: var(--gray800); margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+.med-item {
+  background: #fef2f2; border-left: 4px solid #ef4444;
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 7px; cursor: pointer;
+  transition: background .15s;
+}
+.med-item:hover { background: #fee2e2; }
+.med-item-top { display: flex; justify-content: space-between; align-items: center; }
+.med-name { font-weight: 700; font-size: .8rem; color: var(--gray800); }
+.med-price { color: #059669; font-weight: 700; font-size: .78rem; }
+.med-expand { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid #fca5a5; }
+.med-expand.visible { display: block; }
+.med-expand p { font-size: .72rem; color: var(--gray600); line-height: 1.6; }
+.food-section { margin-top: 4px; }
+.food-label { font-weight: 700; font-size: .72rem; margin-bottom: 6px; }
+.food-label.eat { color: #059669; }
+.food-label.avoid { color: #dc2626; }
+.food-items { list-style: none; }
+.food-items li {
+  font-size: .72rem; color: var(--gray600); padding: 5px 9px;
+  border-radius: 6px; margin-bottom: 3px;
+}
+.food-eat  li { background: #ecfdf5; }
+.food-avoid li { background: #fef2f2; }
+
+/* ══════════════════════════════════════════════
+   DOCTORS PAGE
+══════════════════════════════════════════════ */
+#page-doctors { background: linear-gradient(135deg, #eff6ff 0%, #ecfeff 100%); }
+.doctors-header {
+  background: linear-gradient(135deg, #1e40af, #0891b2);
+  color: #fff; padding: 16px 20px;
+  position: sticky; top: 0; z-index: 50;
+  box-shadow: 0 4px 20px rgba(30,64,175,.3);
+}
+.doctors-header-inner { max-width: 860px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.doctors-grid { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media(max-width:620px){ .doctors-grid{ grid-template-columns: 1fr; } }
+
+.doctor-card {
+  background: #fff; border-radius: var(--radius); overflow: hidden;
+  border: 2px solid transparent; cursor: pointer;
+  box-shadow: 0 3px 16px rgba(0,0,0,.07);
+  transition: transform .2s, box-shadow .2s, border-color .2s;
+  animation: fadeUp .3s ease both;
+}
+.doctor-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+.doctor-card.matched { border-color: #86efac; }
+.doctor-card:not(.matched) { border-color: #bfdbfe; }
+.doc-header {
+  padding: 14px 16px 12px; display: flex; align-items: center; gap: 12px;
+}
+.doc-header.matched { background: linear-gradient(135deg, #059669, #0d9488); }
+.doc-header.unmatched { background: linear-gradient(135deg, #1a56db, #0891b2); }
+.doc-avatar {
+  width: 48px; height: 48px; border-radius: 12px;
+  background: rgba(255,255,255,.25); border: 2px solid rgba(255,255,255,.4);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; flex-shrink: 0;
+}
+.doc-header-info { flex: 1; min-width: 0; }
+.doc-name { color: #fff; font-weight: 700; font-size: .85rem; font-family: var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-spec { color: rgba(255,255,255,.8); font-size: .7rem; margin-top: 1px; }
+.doc-header-right { text-align: right; flex-shrink: 0; }
+.doc-rating { color: #fde68a; font-weight: 700; font-size: .8rem; }
+.doc-match-badge { background: rgba(255,255,255,.2); color: #fff; font-size: .6rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-top: 3px; display: inline-block; }
+.doc-body { padding: 12px 14px 8px; }
+.doc-hospital { display: flex; align-items: center; gap: 6px; color: #1d4ed8; font-weight: 600; font-size: .75rem; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-location { display: flex; align-items: center; gap: 5px; color: var(--gray400); font-size: .72rem; }
+.doc-dist { margin-left: auto; color: #f97316; font-weight: 700; font-size: .72rem; flex-shrink: 0; }
+.doc-footer { padding: 8px 14px 12px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--gray100); margin-top: 8px; }
+.doc-tags { display: flex; gap: 5px; }
+.doc-fee  { background: #f5f3ff; color: #7c3aed; padding: 3px 9px; border-radius: 999px; font-size: .65rem; font-weight: 700; }
+.doc-exp  { background: var(--gray100); color: var(--gray600); padding: 3px 9px; border-radius: 999px; font-size: .65rem; }
+.doc-avail { font-size: .7rem; font-weight: 700; }
+.avail-yes { color: #059669; }
+.avail-no  { color: #ef4444; }
+.doc-card-cta { padding: 8px 14px; text-align: center; font-size: .72rem; font-weight: 700; }
+.doc-card-cta.matched  { background: #f0fdf4; color: #059669; }
+.doc-card-cta.unmatched{ background: #eff6ff; color: #1d4ed8; }
+
+/* ══════════════════════════════════════════════
+   DOCTOR DETAIL PAGE
+══════════════════════════════════════════════ */
+#page-doctor-detail { background: linear-gradient(135deg, #eff6ff 0%, #ecfeff 100%); padding: 24px 16px 60px; }
+.detail-wrap { max-width: 640px; margin: 0 auto; }
+.back-btn { display: inline-flex; align-items: center; gap: 7px; color: #1d4ed8; font-weight: 700; font-size: .85rem; margin-bottom: 20px; transition: color .15s; }
+.back-btn:hover { color: #1e40af; }
+.detail-hero {
+  background: linear-gradient(135deg, #1e40af, #0891b2, #06b6d4);
+  border-radius: var(--radius-lg); padding: 28px 24px; margin-bottom: 16px;
+  box-shadow: var(--shadow-xl); animation: fadeUp .4s ease both;
+}
+.detail-hero-top { display: flex; align-items: center; gap: 18px; }
+.detail-avatar {
+  width: 80px; height: 80px; border-radius: 18px;
+  background: rgba(255,255,255,.2); border: 3px solid rgba(255,255,255,.4);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 2rem;
+  flex-shrink: 0;
+}
+.detail-hero-info { flex: 1; }
+.detail-role { color: rgba(255,255,255,.7); font-size: .75rem; margin-bottom: 3px; }
+.detail-name { color: #fff; font-family: var(--font-display); font-size: 1.4rem; font-weight: 800; line-height: 1.1; }
+.detail-spec { color: #a5f3fc; font-weight: 600; font-size: .88rem; margin-top: 3px; }
+.detail-qual { color: rgba(255,255,255,.65); font-size: .75rem; margin-top: 2px; }
+.detail-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.det-badge { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: .75rem; }
+.det-badge-yellow { background: #f59e0b; color: #78350f; }
+.det-badge-green  { background: #10b981; color: #fff; }
+.det-badge-red    { background: #ef4444; color: #fff; }
+.det-badge-white  { background: rgba(255,255,255,.2); color: #fff; border: 1px solid rgba(255,255,255,.3); }
+
+.stats-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 14px; animation: fadeUp .4s .1s ease both; }
+.stat-box { border-radius: var(--radius); padding: 14px 10px; text-align: center; }
+.stat-box .stat-emoji { font-size: 1.4rem; margin-bottom: 4px; }
+.stat-box .stat-val { font-family: var(--font-display); font-weight: 800; font-size: 1rem; }
+.stat-box .stat-lbl { font-size: .65rem; color: var(--gray400); margin-top: 2px; }
+.stat-blue  { background: #eff6ff; color: #1d4ed8; }
+.stat-purp  { background: #f5f3ff; color: #7c3aed; }
+.stat-green { background: #ecfdf5; color: #059669; }
+
+.detail-section { background: #fff; border-radius: var(--radius); padding: 18px; margin-bottom: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.06); animation: fadeUp .4s .15s ease both; }
+.detail-section h2 { font-family: var(--font-display); font-weight: 700; font-size: .95rem; color: var(--gray800); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.specializes-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.spec-tag { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 5px 12px; border-radius: 999px; font-size: .72rem; font-weight: 500; text-transform: capitalize; }
+
+.hosp-info-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; margin-bottom: 7px; }
+.hosp-info-row .hi-icon { flex-shrink: 0; margin-top: 2px; }
+.hosp-info-row .hi-val { font-weight: 700; font-size: .82rem; color: var(--gray800); }
+.hosp-info-row .hi-lbl { font-size: .68rem; color: var(--gray400); margin-top: 1px; }
+.hi-blue   { background: #eff6ff; }
+.hi-orange { background: #fff7ed; }
+.hosp-mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 7px; }
+.hosp-mini { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-radius: 10px; }
+.hosp-mini.green { background: #ecfdf5; }
+.hosp-mini.purp  { background: #f5f3ff; }
+.hosp-mini .hm-val { font-weight: 700; font-size: .78rem; }
+.hosp-mini .hm-lbl { font-size: .65rem; color: var(--gray400); margin-top: 1px; }
+.hosp-mini.green .hm-val { color: #059669; }
+.hosp-mini.purp  .hm-val { color: #7c3aed; }
+
+.action-buttons { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; animation: fadeUp .4s .2s ease both; }
+.action-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 15px 20px; border-radius: 14px; font-weight: 700; font-size: .88rem;
+  transition: transform .15s, box-shadow .15s;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12);
+}
+.action-btn:hover { transform: scale(1.02); box-shadow: 0 8px 28px rgba(0,0,0,.2); }
+.action-btn-green { background: linear-gradient(135deg, #059669, #10b981); color: #fff; }
+.action-btn-blue  { background: linear-gradient(135deg, #1a56db, #2563eb); color: #fff; }
+.action-mini-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.action-mini {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 12px; border-radius: 12px; font-weight: 700; font-size: .78rem;
+  transition: all .15s;
+}
+.action-mini-web   { background: #fff; border: 2px solid #bfdbfe; color: #1d4ed8; }
+.action-mini-web:hover { background: #eff6ff; }
+.action-mini-map   { background: #fff; border: 2px solid #fed7aa; color: #ea580c; }
+.action-mini-map:hover { background: #fff7ed; }
+.disclaimer { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; text-align: center; font-size: .72rem; color: #92400e; animation: fadeUp .4s .25s ease both; }
+
+/* ══════════════════════════════════════════════
+   SCANNER PAGE
+══════════════════════════════════════════════ */
+#page-scanner {
+  background: linear-gradient(135deg, #0a1628 0%, #0f2044 50%, #061a35 100%);
+  padding: 28px 16px 60px; min-height: 100vh;
+}
+.scanner-wrap { max-width: 900px; margin: 0 auto; }
+.scanner-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+.scanner-top h1 { color: #fff; font-family: var(--font-display); font-size: 1.4rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+.scanner-top .scan-icon-head { color: var(--cyan); }
+
+/* mode cards */
+.scanner-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }
+@media(max-width:600px){ .scanner-modes { grid-template-columns: 1fr; } }
+.scanner-mode-card {
+  border: 2px solid;
+  border-radius: var(--radius-lg); padding: 32px 24px; cursor: pointer;
+  transition: transform .2s, box-shadow .2s;
+  backdrop-filter: blur(12px);
+  background: rgba(255,255,255,.07);
+  animation: fadeUp .4s ease both;
+}
+.scanner-mode-card:hover { transform: scale(1.03); box-shadow: 0 10px 50px rgba(6,182,212,.2); }
+.scanner-mode-card.skin { border-color: #fb7185; }
+.scanner-mode-card.xray { border-color: #60a5fa; }
+.scan-mode-emoji { font-size: 3.2rem; margin-bottom: 14px; }
+.scan-mode-title { color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; margin-bottom: 8px; }
+.scan-mode-desc  { color: rgba(255,255,255,.6); font-size: .8rem; line-height: 1.6; margin-bottom: 16px; }
+.scan-mode-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 18px; border-radius: 10px; font-weight: 700; font-size: .78rem; color: #fff;
+}
+.skin .scan-mode-btn { background: linear-gradient(135deg, #f43f5e, #e11d48); }
+.xray .scan-mode-btn { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+
+/* scan UI */
+.scan-ui-card {
+  background: rgba(255,255,255,.08); backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,.15); border-radius: var(--radius-lg);
+  padding: 24px; animation: appear .3s ease both;
+  box-shadow: 0 0 60px rgba(6,182,212,.15);
+}
+.scan-ui-header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.scan-ui-header h2 { color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; }
+.scan-ui-header p  { color: rgba(255,255,255,.55); font-size: .75rem; margin-top: 2px; }
+.scan-close { margin-left: auto; color: rgba(255,255,255,.5); transition: color .15s; }
+.scan-close:hover { color: #fff; }
+.scan-ui-body { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media(max-width:640px){ .scan-ui-body { grid-template-columns: 1fr; } }
+
+.upload-box {
+  border: 2px dashed rgba(6,182,212,.5); border-radius: 14px; overflow: hidden;
+  height: 280px; cursor: pointer; transition: border-color .15s; display: flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,.04);
+}
+.upload-box:hover { border-color: var(--cyan); }
+.upload-box-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; }
+.upload-icon { color: var(--cyan); }
+.upload-box-inner p { color: #fff; font-weight: 600; font-size: .85rem; }
+.upload-box-inner span { color: rgba(255,255,255,.4); font-size: .72rem; }
+.upload-box img { width: 100%; height: 100%; object-fit: contain; background: #0f1a2e; }
+.scan-btn-row { display: flex; gap: 8px; margin-top: 10px; }
+.btn-change {
+  flex: 1; padding: 11px; border-radius: 10px; font-weight: 700; font-size: .78rem;
+  color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background .15s;
+}
+.btn-change:hover { background: rgba(255,255,255,.18); }
+.btn-analyze {
+  flex: 1; padding: 11px; border-radius: 10px; font-weight: 700; font-size: .78rem;
+  color: #fff; background: linear-gradient(135deg, var(--cyan), var(--teal));
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  transition: opacity .15s;
+}
+.btn-analyze:hover { opacity: .9; }
+.btn-analyze:disabled { background: #374151; cursor: not-allowed; }
+
+/* results panel */
+.results-panel {
+  background: #fff; border-radius: 14px; padding: 18px;
+  min-height: 280px; max-height: 400px; overflow-y: auto;
+  display: flex; flex-direction: column;
+}
+.results-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--gray400); gap: 10px; }
+.results-empty svg { color: var(--gray200); }
+.results-empty p { font-size: .82rem; }
+.results-loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
+.pulse-ring-wrap { position: relative; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; }
+.pulse-ring { position: absolute; width: 100%; height: 100%; border-radius: 50%; border: 3px solid #a5f3fc; animation: pulse 1.8s ease-out infinite; }
+.scan-success-banner { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #bbf7d0; }
+.scan-success-banner p { color: #059669; font-weight: 700; font-size: .82rem; }
+.scan-section { border-left: 4px solid; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.scan-section-title { font-weight: 700; font-size: .78rem; margin-bottom: 6px; }
+.scan-section-body p { font-size: .75rem; color: var(--gray600); line-height: 1.6; }
+.scan-section.blue   { background:#eff6ff; border-color:#60a5fa; } .scan-section.blue   .scan-section-title { color:#1d4ed8; }
+.scan-section.purple { background:#f5f3ff; border-color:#a78bfa; } .scan-section.purple .scan-section-title { color:#7c3aed; }
+.scan-section.yellow { background:#fffbeb; border-color:#fcd34d; } .scan-section.yellow .scan-section-title { color:#d97706; }
+.scan-section.green  { background:#f0fdf4; border-color:#86efac; } .scan-section.green  .scan-section-title { color:#059669; }
+.scan-section.red    { background:#fef2f2; border-color:#fca5a5; } .scan-section.red    .scan-section-title { color:#dc2626; }
+.scan-disclaimer { margin-top: 14px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.25); border-radius: 10px; padding: 10px 14px; }
+.scan-disclaimer p { color: #fbbf24; font-size: .7rem; }
+
+/* icon sizes */
+.icon-sm { width:14px; height:14px; }
+.icon-md { width:18px; height:18px; }
+.icon-lg { width:22px; height:22px; }
+
+/* Route animation on Leaflet map */
+@keyframes dashMove { to { stroke-dashoffset: -40; } }
+.route-anim { animation: dashMove 1s linear infinite; }
+#leaflet-map { width: 100%; height: 360px; }
+</style>
+<script>
+window.onerror = function(msg, src, line, col, err) {
+  // Suppress noisy cross-origin "Script error." from CDN failures
+  if (msg === 'Script error.' || msg === 'Script error') return true;
+  console.error('[MediScan Error]', msg, src, line, col);
+  return false;
+};
+window.addEventListener('unhandledrejection', function(e) {
+  console.warn('[MediScan Unhandled Promise]', e.reason);
+});
+</script>
+<script>
+/* ── Leaflet _leaflet_pos guard ─────────────────────────────────────
+   Leaflet throws "_leaflet_pos" when setLatLng / layer ops are called
+   on a container that has been removed from the DOM.  We intercept
+   these at the window level so they never surface as uncaught errors.
+────────────────────────────────────────────────────────────────────── */
+window.addEventListener('error', function(e) {
+  if (e && e.message && e.message.includes('_leaflet_pos')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return true;
+  }
+}, true);
+</script>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════ NEARBY MAP PAGE -->
+<div id="page-nearbymap" class="page">
+  <div style="background:linear-gradient(135deg,#1a56db,#0891b2);color:#fff;padding:16px 20px;position:sticky;top:0;z-index:50;box-shadow:0 4px 20px rgba(26,86,219,.3)">
+    <div style="max-width:1100px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="font-family:var(--font-display);font-weight:800;font-size:1.15rem;display:flex;align-items:center;gap:8px">
+          🏥 Real-Time Hospitals Near You
+        </div>
+        <div style="font-size:.75rem;opacity:.8;margin-top:2px" id="nm-location-label">Detecting your location…</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button onclick="refreshNearbyMap()" class="hdr-btn hdr-btn-teal">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Refresh
+        </button>
+        <button onclick="showPage('home')" class="hdr-btn hdr-btn-white">← Back</button>
+      </div>
+    </div>
+  </div>
+
+  <div style="max-width:1100px;margin:0 auto;padding:20px 16px 60px">
+
+    <!-- Radius selector -->
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+      <span style="font-size:.8rem;font-weight:700;color:var(--gray600)">Search radius:</span>
+      <button class="chip nm-radius-btn" id="nm-r5"  onclick="setNmRadius(5)">5 km</button>
+      <button class="chip nm-radius-btn" id="nm-r10" onclick="setNmRadius(10)" style="background:#1a56db;border-color:#1a56db;color:#fff">10 km</button>
+      <button class="chip nm-radius-btn" id="nm-r20" onclick="setNmRadius(20)">20 km</button>
+      <button class="chip nm-radius-btn" id="nm-r50" onclick="setNmRadius(50)">50 km</button>
+    </div>
+
+    <!-- GPS status -->
+    <div id="nm-gps-status" style="background:linear-gradient(135deg,#eff6ff,#ecfeff);border:1px solid #bfdbfe;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:.8rem;color:#1d4ed8;display:flex;align-items:center;gap:10px">
+      <div style="width:20px;height:20px;border:3px solid #bfdbfe;border-top-color:#1a56db;border-radius:50%;animation:spin 1s linear infinite;flex-shrink:0"></div>
+      <span id="nm-gps-text">Getting your GPS location…</span>
+    </div>
+
+    <!-- Leaflet Nearby Map (no API key, no blocked content) -->
+    <div class="map-container" style="margin-bottom:16px;border-radius:16px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.15)">
+      <div id="nm-leaflet-map" style="width:100%;height:440px;"></div>
+    </div>
+
+    <!-- Action buttons -->
+    <div id="nm-action-btns" style="display:none;flex-direction:column;gap:10px;margin-bottom:20px">
+      <a id="nm-gmaps-link" href="#" target="_blank"
+        style="display:flex;align-items:center;justify-content:center;gap:10px;padding:15px 20px;border-radius:14px;font-weight:700;font-size:.92rem;background:linear-gradient(135deg,#1a56db,#0891b2);color:#fff;text-decoration:none;box-shadow:0 4px 20px rgba(26,86,219,.3);transition:transform .15s"
+        onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        Open Full Map in Google Maps
+      </a>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <a id="nm-emergency-link" href="#" target="_blank"
+          style="display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;border-radius:12px;font-weight:700;font-size:.8rem;background:linear-gradient(135deg,#dc2626,#ef4444);color:#fff;text-decoration:none;box-shadow:0 4px 14px rgba(220,38,38,.3)">
+          🚨 Emergency Hospitals
+        </a>
+        <a id="nm-clinic-link" href="#" target="_blank"
+          style="display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;border-radius:12px;font-weight:700;font-size:.8rem;background:linear-gradient(135deg,#059669,#10b981);color:#fff;text-decoration:none;box-shadow:0 4px 14px rgba(5,150,105,.3)">
+          🏥 Clinics &amp; Doctors
+        </a>
+      </div>
+    </div>
+
+    <!-- Info cards -->
+    <div id="nm-info-cards" style="display:none">
+      <h3 style="font-family:var(--font-display);font-weight:700;font-size:1rem;color:var(--gray800);margin-bottom:12px;display:flex;align-items:center;gap:8px">
+        🔍 Quick Search Links
+      </h3>
+      <div id="nm-search-links" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
+
+      <div style="margin-top:16px;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 16px;font-size:.72rem;color:#92400e">
+        ⚠️ Tap any link to open live results in Google Maps · Results are real-time from Google
+      </div>
+    </div>
+
+    <!-- Hospital cards rendered by renderNmHospitalCards -->
+    <div id="nm-hospital-cards" style="display:none;margin-top:16px"></div>
+
+    <!-- Location denied fallback -->
+    <div id="nm-denied" style="display:none;text-align:center;padding:40px 20px">
+      <p style="font-size:2.5rem">📍</p>
+      <p style="font-weight:700;font-size:1rem;color:var(--gray800);margin-top:12px">Location Access Needed</p>
+      <p style="font-size:.8rem;color:var(--gray400);margin-top:6px;margin-bottom:20px">Please allow location access so we can find hospitals near you</p>
+      <a href="https://www.google.com/maps/search/hospitals+near+me" target="_blank"
+        style="display:inline-flex;align-items:center;gap:8px;padding:13px 24px;border-radius:12px;background:linear-gradient(135deg,#1a56db,#0891b2);color:#fff;font-weight:700;font-size:.88rem;text-decoration:none">
+        🗺 Search Hospitals on Google Maps
+      </a>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ HOME PAGE -->
+<div id="page-home" class="page active">
+  <div class="home-container">
+
+    <div class="location-bar" id="location-bar" onclick="detectLocation()" style="cursor:pointer">
+      <div class="location-icon anim-float">
+        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      </div>
+      <div style="flex:1">
+        <p id="location-label">📍 Tiruchirappalli (Trichy), Tamil Nadu</p>
+        <h3 id="location-status">Default location — tap to detect your GPS</h3>
+      </div>
+      <div class="spin-icon" id="location-spinner">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="animation:spin 1s linear infinite"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+      </div>
+    </div>
+
+    <div class="scanner-banner" onclick="showPage('scanner')">
+      <div class="scan-emoji">🔬</div>
+      <div>
+        <h2>AI Skin &amp; X-Ray Scanner</h2>
+        <p>Upload photos of skin conditions or X-rays for instant AI-powered medical analysis</p>
+      </div>
+      <div class="scan-btn">📷 Open Scanner →</div>
+    </div>
+
+    <!-- REAL-TIME NEARBY HOSPITALS BUTTON -->
+    <div class="scanner-banner" onclick="openNearbyMap()" style="background:linear-gradient(135deg,#1a56db,#0891b2);animation:fadeUp .4s .15s ease both,badgePulse 3s 1.5s ease-in-out infinite;margin-bottom:22px;">
+      <div class="scan-emoji">🏥</div>
+      <div>
+        <h2>Hospitals Near Me — Live Map</h2>
+        <p>Real-time map of hospitals within 15 km · no symptom needed</p>
+      </div>
+      <div class="scan-btn" style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3)">📍 View Map →</div>
+    </div>
+
+    <div class="main-card">
+      <div class="logo-wrap">
+        <div class="logo-svg-wrap">
+          <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="96" height="96">
+            <circle class="logo-ring" cx="50" cy="50" r="46" fill="none" stroke="url(#rg1)" stroke-width="2" stroke-dasharray="6 4"/>
+            <circle class="logo-ring-rev" cx="50" cy="50" r="38" fill="none" stroke="url(#rg2)" stroke-width="1.5" stroke-dasharray="3 5"/>
+            <circle cx="50" cy="50" r="32" fill="url(#bg1)"/>
+            <rect x="46" y="28" width="8" height="44" rx="4" fill="white"/>
+            <rect x="28" y="46" width="44" height="8" rx="4" fill="white"/>
+            <path d="M36 37 Q50 29 64 37" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M36 63 Q50 71 64 63" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
+            <polygon points="50,44 56,50 50,56 44,50" fill="#f59e0b"/>
+            <circle cx="50" cy="26" r="2.5" fill="#fbbf24"/>
+            <circle cx="50" cy="74" r="2.5" fill="#fbbf24"/>
+            <circle cx="26" cy="50" r="2.5" fill="#fbbf24"/>
+            <circle cx="74" cy="50" r="2.5" fill="#fbbf24"/>
+            <defs>
+              <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e3a5f"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient>
+              <linearGradient id="rg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient>
+              <linearGradient id="rg2" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fbbf24"/></linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <h1 class="logo-title">MediScan<span>AI</span></h1>
+        <div class="logo-sub">
+          <div class="line"></div>
+          <p>Professional</p>
+          <div class="line" style="background:linear-gradient(to left,transparent,#d97706)"></div>
+        </div>
+      </div>
+
+      <p class="home-tagline">Find Expert Doctors Near You</p>
+      <p class="home-desc">Real-time location tracking · Nearby hospitals · Specialized doctors · AI image analysis</p>
+
+      <div class="search-box">
+        <p class="search-label">🔍 Smart Symptom Search</p>
+        <div class="search-input-wrap" style="position:relative">
+          <svg class="search-input-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="text" id="symptom-input" class="search-input"
+            placeholder="Type any symptom (e.g. PCOS, period pain, erectile dysfunction, fever…)"
+            autocomplete="off"
+            oninput="handleInput(this.value)"
+            onkeydown="if(event.key==='Enter')submitSearch()"
+          />
+          <button class="search-clear" id="clear-btn" onclick="clearInput()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+          <div class="suggestions-dropdown" id="suggestions">
+            <div class="sugg-header"><p>💡 Suggested symptoms</p></div>
+            <div id="sugg-list"></div>
+          </div>
+        </div>
+        <div style="text-align:center;margin-bottom:16px">
+          <button class="search-submit" onclick="submitSearch()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            Find Nearby Hospitals &amp; Doctors
+          </button>
+        </div>
+        <div class="chips-section">
+          <p class="chips-label">Quick select:</p>
+          <div class="chips-wrap" id="chips-wrap"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════ HOSPITALS PAGE -->
+<div id="page-maps" class="page">
+  <div class="results-header">
+    <div class="results-header-inner">
+      <div>
+        <p style="font-size:.75rem;opacity:.8">Your health concern:</p>
+        <div class="results-symptom-tags" id="symptom-tags"></div>
+      </div>
+      <div class="header-btns">
+        <button class="hdr-btn hdr-btn-white" onclick="showPage('doctors')">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          👨‍⚕️ Doctors
+        </button>
+        <button class="hdr-btn hdr-btn-teal" onclick="showPage('scanner')">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/></svg>
+          Scanner
+        </button>
+        <button class="hdr-btn hdr-btn-red" onclick="newSearch()">← New Search</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="results-body">
+    <div class="results-grid">
+      <div>
+        <!-- MAP -->
+        <div class="map-container">
+          <div id="leaflet-map" style="width:100%;height:420px;"></div>
+        </div>
+        <!-- Quick pin list below map -->
+        <div id="map-pin-list" style="border-radius:0 0 var(--radius) var(--radius);overflow:hidden;border-top:1px solid #f1f5f9;"></div>
+        <!-- HOSPITALS -->
+        <div class="hospitals-section">
+          <h2>
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a56db" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            Nearby Hospitals <span id="hosp-count" style="color:#94a3b8;font-weight:400;font-size:.85rem"></span>
+          </h2>
+          <div id="hospitals-list"></div>
+        </div>
+      </div>
+      <div class="sidebar">
+        <div class="sidebar-card">
+          <h3>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.2"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2v-4M9 21H5a2 2 0 0 1-2-2v-4m0 0h18"/></svg>
+            Suggested Medicines
+          </h3>
+          <div id="medicines-list"></div>
+        </div>
+        <div class="sidebar-card">
+          <h3>🥗 Diet Tips</h3>
+          <div id="food-tips"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════ DOCTORS PAGE -->
+<div id="page-doctors" class="page">
+  <div class="doctors-header">
+    <div class="doctors-header-inner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <button class="hdr-btn hdr-btn-white" onclick="showPage('maps')">← Hospitals</button>
+        <div>
+          <p style="font-weight:700;font-size:1rem;font-family:var(--font-display)">👨‍⚕️ Nearby Matched Doctors</p>
+          <p id="doc-count-label" style="color:rgba(255,255,255,.7);font-size:.72rem"></p>
+        </div>
+      </div>
+      <div class="results-symptom-tags" id="doctor-symptom-tags"></div>
+    </div>
+  </div>
+  <div class="doctors-grid" id="doctors-grid"></div>
+</div>
+
+<!-- ════════════════════════════════════════ DOCTOR DETAIL PAGE -->
+<div id="page-doctor-detail" class="page">
+  <div class="detail-wrap">
+    <button class="back-btn" onclick="showPage('doctors')">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
+      Back to Doctors
+    </button>
+    <div id="doctor-detail-content"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════ SCANNER PAGE -->
+<div id="page-scanner" class="page">
+  <div class="scanner-wrap">
+    <div class="scanner-top">
+      <button class="back-btn" style="margin:0" onclick="closeScannerPage()">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
+        <span style="color:#fff">Back</span>
+      </button>
+      <h1>
+        <svg class="scan-icon-head" xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/></svg>
+        AI Medical Scanner
+      </h1>
+      <div style="width:80px"></div>
+    </div>
+    <div style="background:rgba(6,182,212,.12);border-bottom:1px solid rgba(6,182,212,.25);padding:10px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span style="color:rgba(255,255,255,.85);font-size:.75rem;font-weight:600;">🤖 AI Scanner — Powered by Claude AI · No API key needed</span>
+      <span style="font-size:.72rem;color:#a3e635;margin-left:auto;white-space:nowrap;">✅ Ready to scan</span>
+    </div>
+
+    <!-- Mode selection -->
+    <div id="scanner-modes" class="scanner-modes">
+      <div class="scanner-mode-card skin" onclick="openScanMode('skin')">
+        <div class="scan-mode-emoji">🔬</div>
+        <h2 class="scan-mode-title">Skin &amp; Allergy Scanner</h2>
+        <p class="scan-mode-desc">Upload a photo of a rash, allergy, skin lesion, or any dermatological concern for AI-powered analysis.</p>
+        <div class="scan-mode-btn">Open Scanner →</div>
+      </div>
+      <div class="scanner-mode-card xray" onclick="openScanMode('xray')">
+        <div class="scan-mode-emoji">🩻</div>
+        <h2 class="scan-mode-title">X-Ray Analyzer</h2>
+        <p class="scan-mode-desc">Upload an X-ray image to get detailed AI interpretation of bones, chest, abdomen, or other radiological findings.</p>
+        <div class="scan-mode-btn">Open Scanner →</div>
+      </div>
+      <div class="scanner-mode-card" style="border-color:#86efac;grid-column:1/-1" onclick="openScanMode('report')">
+        <div class="scan-mode-emoji">📋</div>
+        <h2 class="scan-mode-title" style="color:#fff">Patient Report Analyzer</h2>
+        <p class="scan-mode-desc">Upload your blood test, lab report, or medical document (image or PDF screenshot) — AI will explain results in simple language.</p>
+        <div class="scan-mode-btn" style="background:linear-gradient(135deg,#059669,#10b981)">Upload Report →</div>
+      </div>
+    </div>
+
+    <!-- Scan UI -->
+    <div id="scan-ui" style="display:none">
+      <div class="scan-ui-card">
+        <div class="scan-ui-header">
+          <div style="font-size:2.2rem" id="scan-mode-emoji">🔬</div>
+          <div>
+            <h2 id="scan-mode-title">Skin &amp; Allergy Scanner</h2>
+            <p id="scan-mode-desc">Upload a clear, well-lit photo of the affected skin area</p>
+          </div>
+          <button class="scan-close" onclick="closeScanUI()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="scan-ui-body">
+          <div>
+            <input type="file" id="file-input" accept="image/*" style="display:none" onchange="handleFileUpload(event)"/>
+            <div class="upload-box" id="upload-box" onclick="document.getElementById('file-input').click()">
+              <div class="upload-box-inner" id="upload-placeholder">
+                <svg class="upload-icon" xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+                <p>Click to upload image</p>
+                <span>PNG, JPG, WEBP — up to 10MB</span>
+              </div>
+              <img id="upload-preview" src="" alt="Preview" style="display:none;width:100%;height:100%;object-fit:contain;background:#0f1a2e"/>
+            </div>
+            <div class="scan-btn-row">
+              <button class="btn-change" onclick="document.getElementById('file-input').click()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span id="change-btn-label">Select Photo</span>
+              </button>
+              <button class="btn-analyze" id="analyze-btn" onclick="runScan()" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/></svg>
+                Analyze with AI
+              </button>
+            </div>
+          </div>
+          <div class="results-panel" id="results-panel">
+            <div class="results-empty" id="results-empty">
+              <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 12 17 16 21"/><path d="M9 8h6M9 12h4"/></svg>
+              <p>Upload an image and click<br/><strong style="color:#0891b2">Analyze with AI</strong> to see results here</p>
+            </div>
+            <div class="results-loading" id="results-loading" style="display:none">
+              <div class="pulse-ring-wrap">
+                <div class="pulse-ring"></div>
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2" style="animation:spin 2s linear infinite"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/></svg>
+              </div>
+              <p style="color:#06b6d4;font-weight:700;font-size:.9rem">Scanning image with AI…</p>
+              <p style="color:#94a3b8;font-size:.72rem">This may take a few seconds</p>
+            </div>
+            <div id="scan-results-content" style="display:none"></div>
+          </div>
+        </div>
+
+        <div class="scan-disclaimer">
+          <p>⚠️ <strong>Disclaimer:</strong> This AI analysis is for informational purposes only and does not constitute medical advice. Always consult a qualified healthcare professional for diagnosis and treatment.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+<script>
+/* ══════════════════════════════════════════════
+   DATA
+══════════════════════════════════════════════ */
+const DOCTORS_DATABASE = {
+  /* ══ TRICHY tr1 — Mahatma Gandhi Memorial Govt Hospital ══ */
+  "tr1": [
+    { id:"td1",  name:"Dr. S. Murugesan",       speciality:"General Medicine",     experience:18, qualification:"MBBS, MD",           fee:"₹200",  available:true,  preferredProblems:["fever","fatigue","headache","weakness","body pain","flu symptoms","cold symptoms","infection","allergy symptoms"] },
+    { id:"td2",  name:"Dr. K. Selvi",            speciality:"Gynecology",           experience:14, qualification:"MBBS, MS (OBG)",     fee:"₹250",  available:true,  preferredProblems:["irregular periods","pelvic pain","PCOS","ovarian cyst","vaginal discharge","pregnancy symptoms","infertility","menstrual cramps"] },
+    { id:"td3",  name:"Dr. P. Rajagopal",        speciality:"Orthopedics",          experience:16, qualification:"MBBS, MS (Ortho)",   fee:"₹300",  available:false, preferredProblems:["joint pain","back pain","knee pain","fracture","muscle pain","arthritis","lower back pain","neck pain"] },
+    { id:"td4",  name:"Dr. R. Meenakshi",        speciality:"Pediatrics",           experience:12, qualification:"MBBS, MD (Peds)",    fee:"₹200",  available:true,  preferredProblems:["fever","cough","cold symptoms","ear pain","loss of appetite","fatigue","rash","skin rash"] }
+  ],
+  /* ══ TRICHY tr2 — Apollo Hospitals Trichy ══ */
+  "tr2": [
+    { id:"td5",  name:"Dr. V. Krishnamoorthy",   speciality:"Cardiology",           experience:20, qualification:"MBBS, MD, DM",       fee:"₹800",  available:true,  preferredProblems:["chest pain","heart palpitations","high blood pressure","shortness of breath","irregular heartbeat","racing heart","chest tightness"] },
+    { id:"td6",  name:"Dr. A. Lakshmi",          speciality:"Gynecology",           experience:15, qualification:"MBBS, MS (OBG)",     fee:"₹700",  available:true,  preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","infertility","vaginal discharge","menopause symptoms"] },
+    { id:"td7",  name:"Dr. N. Sundaramurthy",    speciality:"Neurology",            experience:17, qualification:"MBBS, MD, DM",       fee:"₹900",  available:false, preferredProblems:["headache","migraine","dizziness","seizures","memory loss","numbness","tingling","tremors","difficulty speaking"] },
+    { id:"td8",  name:"Dr. G. Prasanna",         speciality:"General Surgery",      experience:13, qualification:"MBBS, MS",           fee:"₹600",  available:true,  preferredProblems:["abdominal pain","appendicitis","hernia","gallstone","stomach pain"] }
+  ],
+  /* ══ TRICHY tr3 — Kavery Medical Centre ══ */
+  "tr3": [
+    { id:"td9",  name:"Dr. T. Balakrishnan",     speciality:"General Medicine",     experience:16, qualification:"MBBS, MD",           fee:"₹400",  available:true,  preferredProblems:["fever","fatigue","diabetes","high blood pressure","thyroid issues","body pain","weakness","weight gain"] },
+    { id:"td10", name:"Dr. S. Vijayalakshmi",    speciality:"Dermatology",          experience:11, qualification:"MBBS, MD (DVL)",     fee:"₹500",  available:true,  preferredProblems:["skin rash","rash","itching","acne","eczema","psoriasis","skin allergy","dark spots","blisters","hives"] },
+    { id:"td11", name:"Dr. M. Anbarasan",        speciality:"ENT",                  experience:14, qualification:"MBBS, MS (ENT)",     fee:"₹450",  available:true,  preferredProblems:["sore throat","ear pain","hearing loss","nasal congestion","hoarseness","tinnitus","sneezing","runny nose"] },
+    { id:"td12", name:"Dr. P. Kavitha",          speciality:"Cardiology",           experience:18, qualification:"MBBS, MD, DM",       fee:"₹750",  available:false, preferredProblems:["chest pain","high blood pressure","heart palpitations","shortness of breath","swelling in legs","poor circulation"] }
+  ],
+  /* ══ TRICHY tr4 — Vasantha Hospital ══ */
+  "tr4": [
+    { id:"td13", name:"Dr. R. Subramanian",      speciality:"General Medicine",     experience:15, qualification:"MBBS, MD",           fee:"₹350",  available:true,  preferredProblems:["fever","headache","cough","fatigue","nausea","diarrhea","vomiting","infection","cold symptoms"] },
+    { id:"td14", name:"Dr. D. Indira",           speciality:"Gynecology",           experience:12, qualification:"MBBS, DGO",          fee:"₹400",  available:true,  preferredProblems:["irregular periods","menstrual cramps","PCOS","pregnancy symptoms","vaginal discharge","pelvic pain"] },
+    { id:"td15", name:"Dr. K. Manoharan",        speciality:"Pediatrics",           experience:10, qualification:"MBBS, DCH",          fee:"₹300",  available:true,  preferredProblems:["fever","cough","cold symptoms","rash","ear pain","stomach pain","loss of appetite","fatigue"] }
+  ],
+  /* ══ TRICHY tr5 — Cauvery Hospital ══ */
+  "tr5": [
+    { id:"td16", name:"Dr. S. Karthikeyan",      speciality:"Cardiology",           experience:19, qualification:"MBBS, MD, DM",       fee:"₹700",  available:true,  preferredProblems:["chest pain","heart palpitations","high blood pressure","irregular heartbeat","shortness of breath","swelling in legs"] },
+    { id:"td17", name:"Dr. L. Meena",            speciality:"Neurology",            experience:13, qualification:"MBBS, MD, DM",       fee:"₹800",  available:true,  preferredProblems:["headache","migraine","dizziness","vertigo","seizures","numbness","memory loss","confusion","brain fog"] },
+    { id:"td18", name:"Dr. B. Radhakrishnan",    speciality:"General Medicine",     experience:11, qualification:"MBBS, MD",           fee:"₹350",  available:false, preferredProblems:["fever","fatigue","diabetes","thyroid issues","weight loss","body pain","weakness","dehydration"] }
+  ],
+  /* ══ TRICHY tr6 — Sri Ramakrishna Hospital Trichy ══ */
+  "tr6": [
+    { id:"td19", name:"Dr. C. Venkatesan",       speciality:"Orthopedics",          experience:17, qualification:"MBBS, MS (Ortho)",   fee:"₹500",  available:true,  preferredProblems:["joint pain","back pain","knee pain","shoulder pain","neck pain","muscle pain","arthritis","fracture","gout"] },
+    { id:"td20", name:"Dr. N. Bhuvaneswari",     speciality:"Gynecology",           experience:13, qualification:"MBBS, MS (OBG)",     fee:"₹450",  available:true,  preferredProblems:["irregular periods","PCOS","ovarian cyst","vaginal discharge","pregnancy symptoms","menstrual cramps","breast pain"] },
+    { id:"td21", name:"Dr. A. Thiruvenkatam",    speciality:"Gastroenterology",     experience:15, qualification:"MBBS, MD, DM",       fee:"₹600",  available:true,  preferredProblems:["abdominal pain","stomach pain","nausea","vomiting","diarrhea","constipation","bloating","heartburn","acid reflux","jaundice"] }
+  ],
+  /* ══ TRICHY tr7 — Bharat Hospitals ══ */
+  "tr7": [
+    { id:"td22", name:"Dr. P. Suresh Kumar",     speciality:"Oncology",             experience:20, qualification:"MBBS, MD, DM",       fee:"₹1000", available:true,  preferredProblems:["weight loss","fatigue","swollen lymph nodes","blood in stool","pain","unexplained fever"] },
+    { id:"td23", name:"Dr. V. Sangeetha",        speciality:"Gynecology",           experience:12, qualification:"MBBS, MS (OBG)",     fee:"₹500",  available:true,  preferredProblems:["irregular periods","PCOS","infertility","pregnancy symptoms","ovarian cyst","pelvic pain","vaginal discharge"] },
+    { id:"td24", name:"Dr. R. Elangovan",        speciality:"Cardiology",           experience:16, qualification:"MBBS, MD, DM",       fee:"₹700",  available:false, preferredProblems:["chest pain","high blood pressure","heart palpitations","shortness of breath","chest tightness","irregular heartbeat"] }
+  ],
+  /* ══ TRICHY tr8 — KAP Viswanatham Govt Medical College ══ */
+  "tr8": [
+    { id:"td25", name:"Dr. M. Dhanasekaran",     speciality:"General Medicine",     experience:20, qualification:"MBBS, MD",           fee:"₹100",  available:true,  preferredProblems:["fever","fatigue","diabetes","high blood pressure","thyroid issues","body pain","infection","weakness"] },
+    { id:"td26", name:"Dr. S. Parimalam",        speciality:"Gynecology & Obs",     experience:17, qualification:"MBBS, MS (OBG)",     fee:"₹150",  available:true,  preferredProblems:["irregular periods","pregnancy symptoms","PCOS","menstrual cramps","pelvic pain","vaginal discharge","menopause symptoms"] },
+    { id:"td27", name:"Dr. G. Senthilkumar",     speciality:"Surgery",              experience:14, qualification:"MBBS, MS",           fee:"₹150",  available:true,  preferredProblems:["abdominal pain","hernia","appendicitis","gallstone","wound","surgery follow-up"] },
+    { id:"td28", name:"Dr. T. Aruna",            speciality:"Pediatrics",           experience:12, qualification:"MBBS, MD (Peds)",    fee:"₹100",  available:false, preferredProblems:["fever","cough","cold","rash","ear pain","vomiting","diarrhea","loss of appetite"] }
+  ],
+  /* ══ TRICHY tr9 — KMC Hospitals ══ */
+  "tr9": [
+    { id:"td29", name:"Dr. K. Sundaram",         speciality:"Cardiology",           experience:22, qualification:"MBBS, MD, DM",       fee:"₹800",  available:true,  preferredProblems:["chest pain","high blood pressure","heart palpitations","irregular heartbeat","shortness of breath","swelling in legs","cold hands"] },
+    { id:"td30", name:"Dr. P. Malathi",          speciality:"Neurology",            experience:15, qualification:"MBBS, MD, DM",       fee:"₹900",  available:true,  preferredProblems:["headache","migraine","dizziness","vertigo","seizures","numbness","memory loss","tremors","difficulty speaking"] },
+    { id:"td31", name:"Dr. J. Natarajan",        speciality:"Orthopedics",          experience:18, qualification:"MBBS, MS (Ortho)",   fee:"₹600",  available:false, preferredProblems:["joint pain","back pain","knee pain","hip pain","shoulder pain","arthritis","fracture","muscle pain"] }
+  ],
+  /* ══ TRICHY tr10 — Aravind Eye Hospital ══ */
+  "tr10": [
+    { id:"td32", name:"Dr. A. Venkataraman",     speciality:"Ophthalmology",        experience:25, qualification:"MBBS, MS (Ophth)",   fee:"₹300",  available:true,  preferredProblems:["vision changes","blurred vision","double vision","eye pain","redness in eye","cataract","glaucoma","dry eyes"] },
+    { id:"td33", name:"Dr. S. Kamala",           speciality:"Retina Specialist",    experience:18, qualification:"MBBS, MS, FRCS",     fee:"₹500",  available:true,  preferredProblems:["vision changes","blurred vision","floaters","flashes","eye pain","diabetic retinopathy","macular degeneration"] }
+  ],
+  /* ══ TRICHY tr11 — Jeyasekharan Medical Trust ══ */
+  "tr11": [
+    { id:"td34", name:"Dr. R. Jeyaraj",          speciality:"General Surgery",      experience:16, qualification:"MBBS, MS",           fee:"₹400",  available:true,  preferredProblems:["abdominal pain","hernia","appendicitis","gallstone","thyroid problems","wound care"] },
+    { id:"td35", name:"Dr. K. Pushpalatha",      speciality:"Gynecology",           experience:13, qualification:"MBBS, DGO",          fee:"₹350",  available:true,  preferredProblems:["irregular periods","PCOS","ovarian cyst","vaginal discharge","pregnancy symptoms","pelvic pain"] }
+  ],
+  /* ══ TRICHY tr12 — Govt Head Quarters Hospital ══ */
+  "tr12": [
+    { id:"td36", name:"Dr. N. Muruganantham",    speciality:"General Medicine",     experience:19, qualification:"MBBS, MD",           fee:"₹50",   available:true,  preferredProblems:["fever","headache","cough","fatigue","weakness","body pain","infection","cold symptoms","flu symptoms"] },
+    { id:"td37", name:"Dr. P. Saradha",          speciality:"Gynecology",           experience:15, qualification:"MBBS, DGO",          fee:"₹50",   available:true,  preferredProblems:["irregular periods","menstrual cramps","PCOS","pregnancy symptoms","vaginal discharge","pelvic pain"] }
+  ],
+  /* ══ TRICHY tr13 — Sugam Hospital ══ */
+  "tr13": [
+    { id:"td38", name:"Dr. S. Prabakaran",       speciality:"General Medicine",     experience:12, qualification:"MBBS, MD",           fee:"₹400",  available:true,  preferredProblems:["fever","fatigue","headache","body pain","nausea","weakness","diabetes","high blood pressure"] },
+    { id:"td39", name:"Dr. R. Vasantha",         speciality:"Cardiology",           experience:14, qualification:"MBBS, MD, DM",       fee:"₹700",  available:false, preferredProblems:["chest pain","high blood pressure","heart palpitations","shortness of breath","irregular heartbeat"] }
+  ],
+  /* ══ TRICHY tr14 — Ponni Hospital ══ */
+  "tr14": [
+    { id:"td40", name:"Dr. M. Ganesan",          speciality:"General Medicine",     experience:14, qualification:"MBBS, MD",           fee:"₹350",  available:true,  preferredProblems:["fever","headache","fatigue","cough","body pain","diabetes","high blood pressure","thyroid issues"] },
+    { id:"td41", name:"Dr. K. Umarani",          speciality:"Gynecology",           experience:11, qualification:"MBBS, DGO",          fee:"₹400",  available:true,  preferredProblems:["irregular periods","menstrual cramps","PCOS","pregnancy symptoms","vaginal discharge","ovarian cyst"] }
+  ],
+  /* ══ TRICHY tr15 — National Hospital ══ */
+  "tr15": [
+    { id:"td42", name:"Dr. V. Chandrasekaran",   speciality:"Surgery",              experience:17, qualification:"MBBS, MS",           fee:"₹500",  available:true,  preferredProblems:["abdominal pain","hernia","appendicitis","gallstone","wound","thyroid","surgery follow-up"] },
+    { id:"td43", name:"Dr. S. Rajeswari",        speciality:"Gynecology",           experience:13, qualification:"MBBS, MS (OBG)",     fee:"₹450",  available:false, preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","vaginal discharge","pelvic pain","menstrual cramps"] }
+  ],
+  /* ══ THANJAVUR tnj1 ══ */
+  "tnj1": [
+    { id:"tnj_d1", name:"Dr. K. Ramamurthy",     speciality:"General Medicine",     experience:18, qualification:"MBBS, MD",           fee:"₹100",  available:true,  preferredProblems:["fever","fatigue","headache","body pain","weakness","infection","cold symptoms","flu symptoms","diabetes"] },
+    { id:"tnj_d2", name:"Dr. V. Shanthi",        speciality:"Gynecology",           experience:14, qualification:"MBBS, DGO",          fee:"₹150",  available:true,  preferredProblems:["irregular periods","PCOS","pregnancy symptoms","pelvic pain","vaginal discharge","menstrual cramps"] }
+  ],
+  /* ══ THANJAVUR tnj2 ══ */
+  "tnj2": [
+    { id:"tnj_d3", name:"Dr. S. Arumugam",       speciality:"General Medicine",     experience:16, qualification:"MBBS, MD",           fee:"₹50",   available:true,  preferredProblems:["fever","fatigue","body pain","weakness","infection","cold symptoms","diabetes","high blood pressure"] },
+    { id:"tnj_d4", name:"Dr. P. Lalitha",        speciality:"Surgery",              experience:14, qualification:"MBBS, MS",           fee:"₹100",  available:true,  preferredProblems:["abdominal pain","appendicitis","hernia","gallstone","wound care"] }
+  ],
+  /* ══ THANJAVUR tnj3 ══ */
+  "tnj3": [
+    { id:"tnj_d5", name:"Dr. R. Soundarajan",    speciality:"Cardiology",           experience:17, qualification:"MBBS, MD, DM",       fee:"₹500",  available:true,  preferredProblems:["chest pain","high blood pressure","heart palpitations","shortness of breath","irregular heartbeat","swelling in legs"] },
+    { id:"tnj_d6", name:"Dr. M. Kamalam",        speciality:"Gynecology",           experience:12, qualification:"MBBS, MS (OBG)",     fee:"₹400",  available:false, preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","vaginal discharge","menstrual cramps"] }
+  ],
+  /* ══ PUDUKOTTAI pdk1 ══ */
+  "pdk1": [
+    { id:"pdk_d1", name:"Dr. A. Selvakumar",     speciality:"General Medicine",     experience:14, qualification:"MBBS, MD",           fee:"₹100",  available:true,  preferredProblems:["fever","fatigue","headache","body pain","weakness","infection","cold symptoms","flu symptoms"] },
+    { id:"pdk_d2", name:"Dr. S. Nirmala",        speciality:"Gynecology",           experience:11, qualification:"MBBS, DGO",          fee:"₹150",  available:true,  preferredProblems:["irregular periods","PCOS","pregnancy symptoms","pelvic pain","vaginal discharge","menstrual cramps"] }
+  ],
+  /* ══ PERAMBALUR prm1 ══ */
+  "prm1": [
+    { id:"prm_d1", name:"Dr. C. Ravindran",      speciality:"General Medicine",     experience:13, qualification:"MBBS, MD",           fee:"₹100",  available:true,  preferredProblems:["fever","fatigue","headache","cough","cold symptoms","body pain","weakness","infection"] },
+    { id:"prm_d2", name:"Dr. T. Kavitha",        speciality:"Pediatrics",           experience:10, qualification:"MBBS, DCH",          fee:"₹100",  available:true,  preferredProblems:["fever","cough","cold","rash","ear pain","vomiting","diarrhea","loss of appetite"] }
+  ],
+  /* ══ ARIYALUR ariy1 ══ */
+  "ariy1": [
+    { id:"ariy_d1", name:"Dr. N. Balamurugan",   speciality:"General Medicine",     experience:12, qualification:"MBBS, MD",           fee:"₹50",   available:true,  preferredProblems:["fever","fatigue","headache","body pain","weakness","infection","cold symptoms"] },
+    { id:"ariy_d2", name:"Dr. S. Gomathi",       speciality:"Gynecology",           experience:10, qualification:"MBBS, DGO",          fee:"₹75",   available:true,  preferredProblems:["irregular periods","pregnancy symptoms","pelvic pain","vaginal discharge","menstrual cramps"] }
+  ],
+  /* ══ CHENNAI ══ */
+  "ch1": [
+    { id:"d1",   name:"Dr. Rajesh Kumar",         speciality:"General Medicine",     experience:15, qualification:"MBBS, MD",           fee:"₹800",  available:true,  preferredProblems:["fever","headache","fatigue","anxiety","weakness","flu symptoms","cold symptoms","infection","allergy symptoms"] },
+    { id:"d2",   name:"Dr. Priya Venkatesh",      speciality:"Cardiology",           experience:12, qualification:"MBBS, MD, DM",       fee:"₹1200", available:false, preferredProblems:["chest pain","heart palpitations","high blood pressure","shortness of breath","irregular heartbeat"] }
+  ],
+  "ch2": [
+    { id:"d3",   name:"Dr. Arun Sharma",          speciality:"Gastroenterology",     experience:14, qualification:"MBBS, MD, DM",       fee:"₹1000", available:true,  preferredProblems:["stomach pain","nausea","diarrhea","constipation","bloating","acid reflux","jaundice","heartburn"] },
+    { id:"d4",   name:"Dr. Kavitha Menon",        speciality:"Gynecology",           experience:10, qualification:"MBBS, MS (OBG)",     fee:"₹900",  available:true,  preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","infertility","menstrual cramps"] }
+  ],
+  "ch3": [
+    { id:"d5",   name:"Dr. Suresh Babu",          speciality:"Neurology",            experience:18, qualification:"MBBS, MD, DM",       fee:"₹1500", available:true,  preferredProblems:["headache","migraine","dizziness","seizures","memory loss","numbness","tremors","difficulty speaking"] },
+    { id:"d6",   name:"Dr. Meena Krishnan",       speciality:"Oncology",             experience:15, qualification:"MBBS, MD, DM",       fee:"₹1500", available:false, preferredProblems:["weight loss","fatigue","swollen lymph nodes","blood in stool","unexplained pain","unexplained fever"] }
+  ],
+  "ch4": [
+    { id:"d7",   name:"Dr. Vijay Anand",          speciality:"Cardiac Surgery",      experience:20, qualification:"MBBS, MS, MCh",      fee:"₹2000", available:true,  preferredProblems:["chest pain","heart palpitations","shortness of breath","irregular heartbeat","swelling in legs"] },
+    { id:"d8",   name:"Dr. Shalini Prasad",       speciality:"Pediatric Cardiology", experience:13, qualification:"MBBS, MD, DM",       fee:"₹1200", available:true,  preferredProblems:["chest pain","shortness of breath","heart palpitations","fatigue","poor growth"] }
+  ],
+  "ch5": [
+    { id:"d9",   name:"Dr. Mohan Krishnaswamy",   speciality:"Endocrinology",        experience:22, qualification:"MBBS, MD, DM",       fee:"₹1500", available:true,  preferredProblems:["diabetes","high blood sugar","thyroid issues","hormonal imbalance","weight gain","weight loss","fatigue"] },
+    { id:"d10",  name:"Dr. Anitha Rajan",         speciality:"Nephrology",           experience:14, qualification:"MBBS, MD, DM",       fee:"₹1200", available:false, preferredProblems:["kidney pain","frequent urination","blood in urine","kidney stones","swelling in legs","burning urination"] }
+  ],
+  "ch6": [
+    { id:"d11",  name:"Dr. S. Ramesh",            speciality:"Cardiology",           experience:16, qualification:"MBBS, MD, DM",       fee:"₹1000", available:true,  preferredProblems:["chest pain","heart palpitations","high blood pressure","shortness of breath","irregular heartbeat"] },
+    { id:"d12",  name:"Dr. Divya Nair",           speciality:"Neurology",            experience:12, qualification:"MBBS, MD, DM",       fee:"₹1200", available:true,  preferredProblems:["headache","migraine","dizziness","vertigo","seizures","numbness","memory loss","tremors"] }
+  ],
+  /* ══ COIMBATORE ══ */
+  "cb1": [
+    { id:"d13",  name:"Dr. Ravi Shankar",         speciality:"Dermatology",          experience:11, qualification:"MBBS, MD (DVL)",     fee:"₹700",  available:true,  preferredProblems:["skin rash","rash","itching","acne","eczema","psoriasis","skin allergy","dry skin","blisters"] },
+    { id:"d14",  name:"Dr. Mythili Subramaniam",  speciality:"Gynecology",           experience:13, qualification:"MBBS, MS (OBG)",     fee:"₹800",  available:true,  preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","vaginal discharge","pelvic pain","infertility"] }
+  ],
+  "cb2": [
+    { id:"d15",  name:"Dr. Arjun Krishnan",       speciality:"Orthopedics",          experience:16, qualification:"MBBS, MS (Ortho)",   fee:"₹1000", available:false, preferredProblems:["joint pain","back pain","knee pain","shoulder pain","neck pain","arthritis","fracture","muscle pain"] },
+    { id:"d16",  name:"Dr. Kaveri Nair",          speciality:"Pulmonology",          experience:12, qualification:"MBBS, MD",           fee:"₹900",  available:true,  preferredProblems:["cough","shortness of breath","wheezing","chest tightness","asthma","difficulty breathing","sneezing"] }
+  ],
+  "cb3": [
+    { id:"d17",  name:"Dr. P. Kumaresan",         speciality:"General Medicine",     experience:17, qualification:"MBBS, MD",           fee:"₹800",  available:true,  preferredProblems:["fever","fatigue","headache","diabetes","high blood pressure","thyroid issues","body pain","weakness"] },
+    { id:"d18",  name:"Dr. L. Saranya",           speciality:"Cardiology",           experience:13, qualification:"MBBS, MD, DM",       fee:"₹1100", available:true,  preferredProblems:["chest pain","high blood pressure","heart palpitations","shortness of breath","irregular heartbeat"] }
+  ],
+  /* ══ MADURAI ══ */
+  "md1": [
+    { id:"d19",  name:"Dr. Senthil Raj",          speciality:"Cardiology",           experience:16, qualification:"MBBS, MD, DM",       fee:"₹1000", available:true,  preferredProblems:["chest pain","high blood pressure","heart palpitations","shortness of breath","irregular heartbeat","swelling in legs"] },
+    { id:"d20",  name:"Dr. Uma Maheshwari",       speciality:"Gynecology",           experience:12, qualification:"MBBS, MS (OBG)",     fee:"₹900",  available:false, preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","infertility","menstrual cramps","pelvic pain"] }
+  ],
+  "md2": [
+    { id:"d21",  name:"Dr. Ganesh Babu",          speciality:"Neurology",            experience:15, qualification:"MBBS, MD, DM",       fee:"₹1200", available:true,  preferredProblems:["headache","migraine","dizziness","vertigo","seizures","numbness","memory loss","tremors","brain fog"] },
+    { id:"d22",  name:"Dr. Padmavathi",           speciality:"Orthopedics",          experience:14, qualification:"MBBS, MS (Ortho)",   fee:"₹1000", available:true,  preferredProblems:["joint pain","back pain","knee pain","shoulder pain","neck pain","arthritis","fracture","muscle pain"] }
+  ],
+  "md3": [
+    { id:"d23",  name:"Dr. Muthukumar",           speciality:"General Medicine",     experience:20, qualification:"MBBS, MD",           fee:"₹100",  available:true,  preferredProblems:["fever","fatigue","headache","body pain","weakness","infection","flu symptoms","cold symptoms","diabetes"] },
+    { id:"d24",  name:"Dr. Rajeswari",            speciality:"Emergency Medicine",   experience:12, qualification:"MBBS, DA",           fee:"₹200",  available:true,  preferredProblems:["chest pain","shortness of breath","trauma","fracture","severe pain","unconsciousness","bleeding"] }
+  ],
+  /* ══ VELLORE ══ */
+  "vel1": [
+    { id:"d25",  name:"Dr. Jacob Thomas",         speciality:"Transplant Surgery",   experience:25, qualification:"MBBS, MS, MCh",      fee:"₹2000", available:true,  preferredProblems:["kidney disease","liver disease","transplant","organ failure","post-transplant care"] },
+    { id:"d26",  name:"Dr. Leena Samuel",         speciality:"Oncology",             experience:20, qualification:"MBBS, MD, DM",       fee:"₹2000", available:false, preferredProblems:["weight loss","fatigue","swollen lymph nodes","blood in stool","unexplained pain","cancer symptoms"] }
+  ],
+  /* ══ SALEM ══ */
+  "sl1": [
+    { id:"d27",  name:"Dr. Annamalai",            speciality:"Cardiology",           experience:17, qualification:"MBBS, MD, DM",       fee:"₹800",  available:true,  preferredProblems:["chest pain","high blood pressure","heart palpitations","shortness of breath","irregular heartbeat","swelling in legs"] },
+    { id:"d28",  name:"Dr. Nithya Devi",          speciality:"Pediatrics",           experience:11, qualification:"MBBS, MD (Peds)",    fee:"₹600",  available:true,  preferredProblems:["fever","cough","cold","rash","ear pain","vomiting","diarrhea","loss of appetite","fatigue"] }
+  ],
+  /* ══ TIRUNELVELI ══ */
+  "tnv1": [
+    { id:"d29",  name:"Dr. Ponnusamy",            speciality:"General Medicine",     experience:18, qualification:"MBBS, MD",           fee:"₹100",  available:true,  preferredProblems:["fever","fatigue","headache","body pain","weakness","infection","cold symptoms","diabetes","high blood pressure"] },
+    { id:"d30",  name:"Dr. Selvarani",            speciality:"Gynecology",           experience:14, qualification:"MBBS, DGO",          fee:"₹150",  available:true,  preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","vaginal discharge","menstrual cramps","pelvic pain"] }
+  ],
+  /* ══ ERODE ══ */
+  "erd1": [
+    { id:"d31",  name:"Dr. Marimuthu",            speciality:"General Surgery",      experience:15, qualification:"MBBS, MS",           fee:"₹600",  available:true,  preferredProblems:["abdominal pain","hernia","appendicitis","gallstone","thyroid","wound care"] },
+    { id:"d32",  name:"Dr. Pushpa Rani",          speciality:"Gynecology",           experience:12, qualification:"MBBS, MS (OBG)",     fee:"₹500",  available:false, preferredProblems:["irregular periods","PCOS","ovarian cyst","pregnancy symptoms","vaginal discharge","menstrual cramps"] }
+  ]
+};;
+
+// Real hospitals fetched live from Overpass API — populated on search
+let LIVE_HOSPITALS = [];
+
+const ALL_HOSPITALS_STATIC = [
+  /* ══════════════════════════════════════════════
+     TRICHY — PRIMARY (always shown first)
+  ══════════════════════════════════════════════ */
+  { id:"tr1",  name:"Mahatma Gandhi Memorial Govt Hospital",  city:"Trichy", state:"Tamil Nadu", lat:10.8250, lng:78.7200, address:"Puthur High Road, Trichy 620017",              phone:"+91-431-229-2929", website:"https://mgmhospital.tn.gov.in",           rating:4.4, beds:1800, price:"Low",    type:"Government",       specialty:["General","Emergency","Gynecology","Pediatrics","Surgery","Trauma"],   reviews:5800, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr2",  name:"Apollo Hospitals Trichy",                city:"Trichy", state:"Tamil Nadu", lat:10.8505, lng:78.6865, address:"Cantonment, Trichy 620001",                   phone:"+91-431-402-0000", website:"https://www.apollohospitals.com",         rating:4.7, beds:250,  price:"High",   type:"Multi-Specialty",  specialty:["General","Cardiology","Gynecology","Orthopedics","Neurology"],         reviews:2340, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr3",  name:"Kavery Medical Centre Trichy",           city:"Trichy", state:"Tamil Nadu", lat:10.8159, lng:78.6854, address:"No.114, Vayalur Road, Trichy 620010",         phone:"+91-431-248-0000", website:"https://www.kaverymedicalcentre.com",     rating:4.6, beds:300,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Cardiology","Gynecology","ENT","Dermatology","Orthopedics"],  reviews:1900, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr4",  name:"Vasantha Hospital Trichy",               city:"Trichy", state:"Tamil Nadu", lat:10.7985, lng:78.6882, address:"Woraiyur, Trichy 620003",                     phone:"+91-431-277-7777", website:"https://www.vasanthahospital.com",        rating:4.5, beds:200,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Cardiology","Gynecology","Surgery","Pediatrics"],            reviews:1400, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr5",  name:"Cauvery Hospital Trichy",                city:"Trichy", state:"Tamil Nadu", lat:10.8152, lng:78.6966, address:"No.1, Trichy Main Road, Srirangam, Trichy",   phone:"+91-431-243-4343", website:"https://www.cauveryhospital.com",         rating:4.6, beds:280,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Cardiology","Neurology","Gynecology","Dermatology"],         reviews:1650, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr6",  name:"Sri Ramakrishna Hospital Trichy",        city:"Trichy", state:"Tamil Nadu", lat:10.8094, lng:78.7071, address:"No.395, Collector Office Road, Trichy",       phone:"+91-431-246-6600", website:"https://www.srkh.in",                    rating:4.5, beds:180,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Orthopedics","Gynecology","ENT","Gastroenterology"],         reviews:1250, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr7",  name:"Bharat Hospitals Trichy",                city:"Trichy", state:"Tamil Nadu", lat:10.8025, lng:78.6900, address:"Karur Bypass Road, Trichy 620001",            phone:"+91-431-240-0400", website:"https://www.bharathospitals.com",         rating:4.5, beds:250,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Cardiology","Oncology","Gynecology","Orthopedics"],          reviews:1500, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr8",  name:"K.A.P Viswanatham Govt Medical College", city:"Trichy", state:"Tamil Nadu", lat:10.8270, lng:78.7148, address:"Puthur, Trichy 620017",                       phone:"+91-431-229-4455", website:"https://www.kapvmck.tn.gov.in",           rating:4.3, beds:1500, price:"Low",    type:"Government",       specialty:["All Specialties","Research","Emergency","Oncology","Surgery"],         reviews:3900, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr9",  name:"KMC Hospitals Trichy",                   city:"Trichy", state:"Tamil Nadu", lat:10.8118, lng:78.6975, address:"No.6, Royal Road, Cantonment, Trichy",        phone:"+91-431-404-0404", website:"https://www.kmchospitals.com",            rating:4.6, beds:220,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Cardiology","Gynecology","Neurology","Orthopedics"],         reviews:1800, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr10", name:"Aravind Eye Hospital Trichy",            city:"Trichy", state:"Tamil Nadu", lat:10.7971, lng:78.6937, address:"No.1, Sivaprakasam Street, Trichy 620001",    phone:"+91-431-241-1119", website:"https://www.aravind.org",                rating:4.8, beds:150,  price:"Low",    type:"Eye Specialty",    specialty:["Ophthalmology","Eye Surgery","Cataract","Glaucoma","Retina"],          reviews:4200, emergency:false, icu:false, timings:"8AM–6PM" },
+  { id:"tr11", name:"Jeyasekharan Medical Trust Trichy",      city:"Trichy", state:"Tamil Nadu", lat:10.8200, lng:78.7050, address:"Karumandapam, Trichy 620001",                 phone:"+91-431-270-1234", website:"https://www.jeyasekharanhospital.com",   rating:4.4, beds:160,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Surgery","Gynecology","Orthopedics","Pediatrics"],           reviews:1050, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr12", name:"Govt. Head Quarters Hospital Trichy",    city:"Trichy", state:"Tamil Nadu", lat:10.8224, lng:78.6897, address:"Salai Road, Trichy 620001",                   phone:"+91-431-241-2800", website:"https://www.tnhealth.tn.gov.in",          rating:4.2, beds:600,  price:"Low",    type:"Government",       specialty:["General","Emergency","Surgery","Gynecology"],                          reviews:2700, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr13", name:"Sugam Hospital Trichy",                  city:"Trichy", state:"Tamil Nadu", lat:10.8300, lng:78.6988, address:"Thillai Nagar, Trichy 620018",                phone:"+91-431-247-7700", website:"https://www.sugamhospital.com",           rating:4.4, beds:130,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Gynecology","Cardiology","Orthopedics"],                     reviews:980,  emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr14", name:"Ponni Hospital Trichy",                  city:"Trichy", state:"Tamil Nadu", lat:10.8065, lng:78.7120, address:"Srirangam, Trichy 620006",                    phone:"+91-431-243-0000", website:"https://www.ponnihospital.com",           rating:4.4, beds:180,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Gynecology","Cardiology","Pediatrics"],                      reviews:1120, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tr15", name:"National Hospital Trichy",               city:"Trichy", state:"Tamil Nadu", lat:10.8179, lng:78.7044, address:"Williams Road, Cantonment, Trichy 620001",    phone:"+91-431-241-5151", website:"https://www.nationalhospitaltrichy.com",  rating:4.3, beds:120,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Surgery","Gynecology","Orthopedics"],                        reviews:870,  emergency:true,  icu:true,  timings:"24×7" },
+  /* ══════════════════════════════════════════════
+     NEAR TRICHY — THANJAVUR, PUDUKOTTAI, PERAMBALUR
+  ══════════════════════════════════════════════ */
+  { id:"tnj1", name:"Thanjavur Medical College Hospital",     city:"Thanjavur",      state:"Tamil Nadu", lat:10.7869, lng:79.1378, address:"Medical College Road, Thanjavur 613004", phone:"+91-4362-227-911", website:"https://www.tmchthanjavur.tn.gov.in", rating:4.3, beds:2000, price:"Low",    type:"Government",       specialty:["All Specialties","Emergency","Gynecology","Pediatrics","Surgery"],    reviews:3800, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tnj2", name:"Thanjavur Govt Head Quarters Hospital",  city:"Thanjavur",      state:"Tamil Nadu", lat:10.7834, lng:79.1340, address:"Medical College Road, Thanjavur",       phone:"+91-4362-226-123", website:"https://www.tnhealth.tn.gov.in",       rating:4.1, beds:600,  price:"Low",    type:"Government",       specialty:["General","Emergency","Surgery","Gynecology"],                         reviews:1900, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tnj3", name:"Raja Mirasdar Hospital Thanjavur",       city:"Thanjavur",      state:"Tamil Nadu", lat:10.7900, lng:79.1420, address:"Vallam Road, Thanjavur",               phone:"+91-4362-225-000", website:"https://www.rmhthanjavur.com",         rating:4.4, beds:250,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Cardiology","Gynecology","Orthopedics"],                    reviews:1200, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"pdk1", name:"Pudukottai Govt Medical College",        city:"Pudukottai",     state:"Tamil Nadu", lat:10.3813, lng:78.8228, address:"Pudukottai 622004",                     phone:"+91-4322-221-055", website:"https://www.tnhealth.tn.gov.in",       rating:4.1, beds:700,  price:"Low",    type:"Government",       specialty:["General","Emergency","Gynecology","Surgery"],                         reviews:1400, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"prm1", name:"Perambalur Govt Hospital",               city:"Perambalur",     state:"Tamil Nadu", lat:11.2325, lng:78.8826, address:"Perambalur 621212",                     phone:"+91-4328-220-101", website:"https://www.tnhealth.tn.gov.in",       rating:4.0, beds:300,  price:"Low",    type:"Government",       specialty:["General","Emergency","Gynecology","Pediatrics"],                      reviews:900,  emergency:true,  icu:true,  timings:"24×7" },
+  { id:"ariy1",name:"Ariyalur Govt Hospital",                 city:"Ariyalur",       state:"Tamil Nadu", lat:11.1405, lng:79.0800, address:"Ariyalur 621704",                       phone:"+91-4329-220-200", website:"https://www.tnhealth.tn.gov.in",       rating:4.0, beds:250,  price:"Low",    type:"Government",       specialty:["General","Emergency","Gynecology"],                                   reviews:700,  emergency:true,  icu:true,  timings:"24×7" },
+  /* ══════════════════════════════════════════════
+     CHENNAI
+  ══════════════════════════════════════════════ */
+  { id:"ch1",  name:"Apollo Hospitals Chennai",               city:"Chennai",        state:"Tamil Nadu", lat:13.0086, lng:80.2506, address:"21 Greams Lane, Thousand Lights, Chennai", phone:"+91-44-2829-0200", website:"https://www.apollohospitals.com",      rating:4.8, beds:550,  price:"High",   type:"Multi-Specialty",  specialty:["General","Cardiology","ENT","Gynecology","Neurology"],                reviews:2340, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"ch2",  name:"MIOT International Chennai",             city:"Chennai",        state:"Tamil Nadu", lat:13.0047, lng:80.2354, address:"Mount Road, Teynampet, Chennai",         phone:"+91-44-4240-0000", website:"https://www.miotinternational.com",     rating:4.7, beds:450,  price:"High",   type:"Multi-Specialty",  specialty:["Surgery","Gastroenterology","Urology","Gynecology"],                  reviews:1890, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"ch3",  name:"Sri Ramachandra Hospital Chennai",       city:"Chennai",        state:"Tamil Nadu", lat:13.0399, lng:80.1565, address:"No.1, Ramachandra Nagar, Porur, Chennai", phone:"+91-44-4592-8600", website:"https://www.sriramachandra.edu.in",    rating:4.8, beds:1600, price:"Medium", type:"Teaching Hospital", specialty:["All Specialties","Research","Transplant"],                            reviews:3100, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"ch4",  name:"Madras Medical Mission Chennai",         city:"Chennai",        state:"Tamil Nadu", lat:13.0821, lng:80.2340, address:"4-A, Dr. J. Jayalalitha Nagar, Mogappair", phone:"+91-44-2656-0057", website:"https://www.mmm.org.in",             rating:4.8, beds:450,  price:"Medium", type:"Cardiac Specialty", specialty:["Cardiology","Cardiac Surgery","Pediatric Cardiology"],               reviews:2600, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"ch5",  name:"Government General Hospital Chennai",    city:"Chennai",        state:"Tamil Nadu", lat:13.0791, lng:80.2737, address:"Park Town, Chennai 600003",              phone:"+91-44-2530-5000", website:"https://www.gghchennai.tn.gov.in",    rating:4.2, beds:2500, price:"Low",    type:"Government",       specialty:["All Specialties","Emergency","Trauma"],                               reviews:5200, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"ch6",  name:"Kauvery Hospital Chennai",               city:"Chennai",        state:"Tamil Nadu", lat:13.0524, lng:80.2137, address:"No.199, Luz Church Road, Mylapore, Chennai", phone:"+91-44-4000-6000", website:"https://www.kauveryhospital.com",  rating:4.7, beds:350,  price:"High",   type:"Multi-Specialty",  specialty:["Cardiology","Neurology","General","Gynecology"],                      reviews:1950, emergency:true,  icu:true,  timings:"24×7" },
+  /* ══════════════════════════════════════════════
+     COIMBATORE
+  ══════════════════════════════════════════════ */
+  { id:"cb1",  name:"Sri Ramakrishna Hospital Coimbatore",    city:"Coimbatore",     state:"Tamil Nadu", lat:11.0026, lng:76.9754, address:"Avanashi Road, Coimbatore 641044",       phone:"+91-422-421-3000", website:"https://www.sriramakrishnahospital.com", rating:4.6, beds:320, price:"Medium", type:"Multi-Specialty",  specialty:["General","Dermatology","Gynecology","Orthopedics"],                   reviews:1450, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"cb2",  name:"PSG Hospitals Coimbatore",               city:"Coimbatore",     state:"Tamil Nadu", lat:11.0230, lng:77.0040, address:"Peelamedu, Coimbatore 641004",           phone:"+91-422-257-0170", website:"https://www.psghospitals.com",          rating:4.7, beds:700,  price:"Medium", type:"Teaching Hospital", specialty:["All Specialties","Pediatrics","Neurology","Oncology"],                reviews:2100, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"cb3",  name:"Apollo Hospitals Coimbatore",            city:"Coimbatore",     state:"Tamil Nadu", lat:11.0180, lng:76.9400, address:"Race Course Road, Coimbatore 641018",   phone:"+91-422-436-0000", website:"https://www.apollohospitals.com",       rating:4.7, beds:400,  price:"High",   type:"Multi-Specialty",  specialty:["General","Orthopedics","Cardiology","Gynecology","Pulmonology"],      reviews:1890, emergency:true,  icu:true,  timings:"24×7" },
+  /* ══════════════════════════════════════════════
+     MADURAI
+  ══════════════════════════════════════════════ */
+  { id:"md1",  name:"Apollo Hospitals Madurai",               city:"Madurai",        state:"Tamil Nadu", lat:9.9252,  lng:78.1198, address:"Alaguarkovil Road, Madurai 625107",     phone:"+91-452-629-0000", website:"https://www.apollohospitals.com",       rating:4.7, beds:300,  price:"High",   type:"Multi-Specialty",  specialty:["General","Cardiology","Gynecology","Orthopedics"],                    reviews:1450, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"md2",  name:"Meenakshi Mission Hospital Madurai",     city:"Madurai",        state:"Tamil Nadu", lat:9.9067,  lng:78.1340, address:"Lake Area, Melur Road, Madurai 625107", phone:"+91-452-235-8888", website:"https://www.mmhrc.com",                rating:4.7, beds:450,  price:"Medium", type:"Multi-Specialty",  specialty:["Cardiology","Neurology","Gynecology","Orthopedics","General"],        reviews:1800, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"md3",  name:"Govt Rajaji Hospital Madurai",           city:"Madurai",        state:"Tamil Nadu", lat:9.9195,  lng:78.1147, address:"Panagal Road, Madurai 625020",          phone:"+91-452-253-2535", website:"https://www.rajajihospital.tn.gov.in",  rating:4.2, beds:2750, price:"Low",    type:"Government",       specialty:["All Specialties","Emergency","Trauma","Oncology"],                    reviews:4100, emergency:true,  icu:true,  timings:"24×7" },
+  /* ══════════════════════════════════════════════
+     VELLORE, SALEM, TIRUNELVELI, ERODE
+  ══════════════════════════════════════════════ */
+  { id:"vel1", name:"Christian Medical College Vellore",      city:"Vellore",        state:"Tamil Nadu", lat:12.9344, lng:79.1324, address:"Ida Scudder Road, Vellore 632004",      phone:"+91-416-228-2010", website:"https://www.cmch-vellore.edu",          rating:4.9, beds:2500, price:"Medium", type:"Teaching Hospital", specialty:["All Specialties","Transplant","Oncology","Cardiology","Research"],    reviews:8500, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"sl1",  name:"Salem Hospitals",                        city:"Salem",          state:"Tamil Nadu", lat:11.6643, lng:78.1460, address:"5/395, Omalur Main Road, Salem 636004",  phone:"+91-427-244-3555", website:"https://www.salemhospitals.com",        rating:4.6, beds:350,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Cardiology","Gynecology","Orthopedics","Pediatrics"],       reviews:1600, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"tnv1", name:"Tirunelveli Medical College Hospital",   city:"Tirunelveli",    state:"Tamil Nadu", lat:8.7139,  lng:77.7567, address:"High Ground Road, Tirunelveli 627011",  phone:"+91-462-257-2855", website:"https://www.tirunelvelimch.tn.gov.in",  rating:4.3, beds:1500, price:"Low",    type:"Government",       specialty:["All Specialties","Emergency","Gynecology","Pediatrics"],              reviews:2900, emergency:true,  icu:true,  timings:"24×7" },
+  { id:"erd1", name:"Erode Medical Centre",                   city:"Erode",          state:"Tamil Nadu", lat:11.3410, lng:77.7172, address:"No.1, Perundurai Road, Erode 638011",   phone:"+91-424-220-1111", website:"https://www.erodemedicalcentre.com",    rating:4.5, beds:250,  price:"Medium", type:"Multi-Specialty",  specialty:["General","Gynecology","Orthopedics","Surgery"],                       reviews:1100, emergency:true,  icu:true,  timings:"24×7" },
+]; // end ALL_HOSPITALS_STATIC
+
+const MEDICINE_DATABASE = {
+  "fever":              [{ name:"Paracetamol 500mg", dose:"500mg 4 times daily", type:"Tablet", price:"₹50-150" },{ name:"Ibuprofen 400mg", dose:"400mg 3 times daily", type:"Tablet", price:"₹100-200" }],
+  "headache":           [{ name:"Paracetamol 500mg", dose:"500mg 3 times daily", type:"Tablet", price:"₹50-150" },{ name:"Combiflam", dose:"1 tablet twice daily after food", type:"Tablet", price:"₹80-150" }],
+  "cough":              [{ name:"Cough Syrup (Benadryl)", dose:"5-10ml 3 times daily", type:"Syrup", price:"₹100-200" },{ name:"Dextromethorphan", dose:"10mg every 4hrs", type:"Tablet", price:"₹80-150" }],
+  "sore throat":        [{ name:"Throat Lozenges (Strepsils)", dose:"1 every 2 hours", type:"Lozenge", price:"₹50-100" },{ name:"Benzydamine Gargle", dose:"Gargle 3 times daily", type:"Liquid", price:"₹120-200" }],
+  "chest pain":         [{ name:"Aspirin 325mg", dose:"1 tablet immediately (emergency)", type:"Tablet", price:"₹50-150" }],
+  "high blood pressure":[{ name:"Lisinopril 10mg", dose:"10mg once daily", type:"Tablet", price:"₹150-300" },{ name:"Amlodipine 5mg", dose:"5mg once daily", type:"Tablet", price:"₹100-250" }],
+  "diabetes":           [{ name:"Metformin 500mg", dose:"500mg twice daily with meals", type:"Tablet", price:"₹80-200" },{ name:"Glimepiride 1mg", dose:"1mg once daily before breakfast", type:"Tablet", price:"₹120-250" }],
+  "joint pain":         [{ name:"Diclofenac 50mg", dose:"50mg twice daily after food", type:"Tablet", price:"₹100-200" },{ name:"Calcium + Vit D3", dose:"1 tablet daily", type:"Tablet", price:"₹150-300" }],
+  "anxiety":            [{ name:"Clonazepam 0.5mg", dose:"0.5mg at bedtime (as prescribed)", type:"Tablet", price:"₹80-200" }],
+  "nausea":             [{ name:"Ondansetron 4mg", dose:"4mg every 8hrs", type:"Tablet", price:"₹80-180" },{ name:"Domperidone 10mg", dose:"10mg before meals", type:"Tablet", price:"₹60-120" }],
+  "skin rash":          [{ name:"Cetirizine 10mg", dose:"10mg once daily at night", type:"Tablet", price:"₹50-100" },{ name:"Hydrocortisone Cream", dose:"Apply twice daily on affected area", type:"Cream", price:"₹80-150" }],
+  "diarrhea":           [{ name:"ORS Sachets", dose:"1 sachet dissolved in 1L water, sip frequently", type:"Powder", price:"₹20-50" },{ name:"Loperamide 2mg", dose:"2mg after each loose stool", type:"Tablet", price:"₹60-120" }],
+  "fatigue":            [{ name:"Vitamin B-Complex", dose:"1 tablet daily", type:"Tablet", price:"₹80-200" },{ name:"Iron + Folic Acid", dose:"1 tablet daily", type:"Tablet", price:"₹60-150" }],
+  "default":            [{ name:"Paracetamol 500mg", dose:"500mg 3-4 times daily", type:"Tablet", price:"₹50-150" }]
+};
+
+const FOOD_RECOMMENDATIONS = {
+  "fever":             { eat:["Turmeric milk","Ginger tea","Citrus fruits","Coconut water","Light khichdi"], avoid:["Spicy foods","Oily foods","Raw salads","Cold drinks"] },
+  "diabetes":          { eat:["Bitter gourd juice","Fenugreek seeds","Brown rice","Leafy greens","Oats"], avoid:["Sugar","White rice","Maida products","Sweetened drinks","Potatoes"] },
+  "high blood pressure":{ eat:["Banana","Spinach","Beetroot","Garlic","Low-fat dairy"], avoid:["Salt-heavy foods","Pickles","Processed meats","Alcohol","Caffeine"] },
+  "joint pain":        { eat:["Turmeric","Ginger","Omega-3 rich fish","Berries","Green tea"], avoid:["Fried foods","Red meat","Refined sugar","Alcohol","Processed foods"] },
+  "nausea":            { eat:["Ginger tea","Plain crackers","Banana","Rice porridge","Clear broth"], avoid:["Greasy foods","Strong-smelling foods","Dairy","Spicy foods"] },
+  "skin rash":         { eat:["Aloe vera juice","Turmeric milk","Cucumber","Leafy greens","Probiotics"], avoid:["Shellfish","Nuts","Gluten (if allergic)","Spicy foods","Alcohol"] },
+  "diarrhea":          { eat:["ORS","Banana","White rice","Toast","Boiled potato","Curd"], avoid:["Dairy","Spicy foods","Oily foods","Raw vegetables","Fruit juice"] },
+  "fatigue":           { eat:["Iron-rich spinach","Eggs","Nuts","Bananas","Whole grains","Dates"], avoid:["Caffeine excess","Sugar","Junk food","Skipping meals"] },
+  "default":           { eat:["Fresh vegetables","Seasonal fruits","Whole grains","Adequate water"], avoid:["Processed foods","Excess sugar","Alcohol"] }
+};
+
+const SYMPTOM_CATEGORIES = {
+  "🔴 Fever":          ["fever"],
+  "🤕 Headache":       ["headache"],
+  "🤧 Cough":          ["cough"],
+  "👂 Sore Throat":    ["sore throat"],
+  "❤️ Chest Pain":     ["chest pain"],
+  "🔴 High BP":        ["high blood pressure"],
+  "😰 Anxiety":        ["anxiety"],
+  "🦴 Joint Pain":     ["joint pain"],
+  "🤢 Nausea":         ["nausea"],
+  "💤 Fatigue":        ["fatigue"],
+  "🩺 Skin Rash":      ["skin rash"],
+  "💊 Diabetes":       ["diabetes"],
+  "🚺 Period Pain":    ["painful periods","irregular periods","menstrual cramps","heavy periods"],
+  "🌸 Women's Health": ["vaginal discharge","pelvic pain","PCOS","ovarian cyst","vaginal itching","breast pain","menopause symptoms","infertility"],
+  "🤰 Pregnancy":      ["pregnancy symptoms","morning sickness","breast tenderness","missed periods"],
+  "🚹 Men's Health":   ["erectile dysfunction","low libido","testicular pain","prostate problems","low testosterone","premature ejaculation"],
+  "🔵 Prostate":       ["prostate enlargement","difficulty urinating","frequent urination at night","weak urine stream"],
+  "🧬 Fertility":      ["male infertility","low sperm count","fertility issues","difficulty getting pregnant"],
+};
+
+const ALL_SYMPTOMS_SUGGESTIONS = [
+  "fever","high fever","low-grade fever","chills","fatigue","weakness","malaise","night sweats","weight loss","weight gain","loss of appetite","excessive thirst","dehydration",
+  "headache","migraine","dizziness","vertigo","fainting","seizures","memory loss","confusion","brain fog","numbness","tingling","tremors","difficulty speaking","vision changes","blurred vision","double vision","eye pain","ear pain","hearing loss","tinnitus","ringing in ears",
+  "cough","dry cough","wet cough","shortness of breath","wheezing","chest tightness","rapid breathing","difficulty breathing","sneezing","nasal congestion","runny nose","postnasal drip","sore throat","hoarseness","loss of voice",
+  "chest pain","chest pressure","heart palpitations","irregular heartbeat","racing heart","slow heartbeat","high blood pressure","low blood pressure","swelling in legs","swelling in ankles","cold hands","cold feet","poor circulation",
+  "stomach pain","abdominal pain","abdominal cramps","nausea","vomiting","diarrhea","constipation","bloating","gas","indigestion","heartburn","acid reflux","blood in stool","black stool","jaundice",
+  "joint pain","joint swelling","muscle pain","muscle cramps","muscle weakness","back pain","lower back pain","upper back pain","neck pain","shoulder pain","knee pain","hip pain","ankle pain","wrist pain","elbow pain","arthritis","gout",
+  "rash","skin rash","hives","itching","skin allergy","redness","swelling","blisters","dry skin","peeling skin","bruising","pale skin","dark spots","acne","eczema","psoriasis",
+  "anxiety","panic attacks","depression","mood swings","irritability","insomnia","sleep problems","excessive sleep","stress",
+  "frequent urination","painful urination","blood in urine","urinary incontinence","kidney pain","burning urination","cloudy urine","kidney stones",
+  "diabetes","high blood sugar","low blood sugar","thyroid issues","hormonal imbalance","hair loss","excessive hair growth",
+  "swollen lymph nodes","sore muscles","flu symptoms","cold symptoms","infection","allergy symptoms","asthma",
+  "irregular periods","heavy periods","painful periods","missed periods","no periods","light periods","periods stopped","menstrual cramps","severe cramps","period pain",
+  "vaginal discharge","white discharge","yellow discharge","unusual discharge","vaginal itching","vaginal burning","vaginal odour",
+  "pelvic pain","lower abdomen pain","ovary pain","uterus pain","endometriosis","PCOS","polycystic ovary","ovarian cyst",
+  "pregnancy symptoms","morning sickness","breast tenderness","swollen breasts","nipple discharge","breast lump","breast pain",
+  "infertility","difficulty getting pregnant","fertility issues","menopause symptoms","hot flashes","vaginal dryness",
+  "UTI","urinary tract infection","burning while urinating women",
+  "erectile dysfunction","weak erection","premature ejaculation","low sex drive","low libido","sexual weakness",
+  "testicular pain","testicular swelling","groin pain","scrotum pain","testicular lump",
+  "prostate problems","prostate enlargement","difficulty urinating","weak urine stream","frequent urination at night","prostate pain",
+  "low testosterone","low energy men","fatigue in men","hair loss men","muscle loss","man boobs","gynecomastia",
+  "male infertility","low sperm count","semen problems","ejaculation problems",
+  "penis pain","penis discharge","penis rash","foreskin problems","penile itching",
+];
+
+/* ══════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════ */
+let userLocation = { lat: 10.7905, lng: 78.7047 };
+let selectedSymptoms = [];
+let expandedHospitalId = null;
+let expandedMedIndex = null;
+let selectedDoctor = null;
+let scanMode = null;
+let uploadedImageB64 = null;
+
+/* ══════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  try { buildChips(); } catch(e) { console.error('buildChips error:', e); }
+  try { detectLocation(); } catch(e) { console.error('detectLocation error:', e); }
+});
+
+function setLocationUI(state, text, sub) {
+  const bar = document.getElementById('location-bar');
+  const status = document.getElementById('location-status');
+  const label = document.getElementById('location-label');
+  const spinner = document.getElementById('location-spinner');
+  if (state === 'loading') {
+    spinner.style.display = 'block';
+    bar.style.background = 'rgba(255,255,255,.08)';
+    label.textContent = sub || '🔄 Getting your GPS…';
+    status.textContent = text || 'Please allow location access…';
+  } else if (state === 'success') {
+    spinner.style.display = 'none';
+    bar.style.background = 'rgba(16,185,129,.15)';
+    bar.style.borderColor = 'rgba(16,185,129,.4)';
+    label.textContent = '✅ Location Detected';
+    status.textContent = text;
+  } else if (state === 'error') {
+    spinner.style.display = 'none';
+    bar.style.background = 'rgba(239,68,68,.12)';
+    bar.style.borderColor = 'rgba(239,68,68,.35)';
+    label.textContent = '⚠️ Tap here to try again';
+    status.textContent = text || 'Location access denied — tap to retry';
+  }
+}
+
+function detectLocation() {
+  if (!navigator.geolocation) {
+    setLocationUI('error', 'GPS not supported on this device');
+    return;
+  }
+  setLocationUI('loading', 'Requesting GPS permission…', '🔄 Getting your exact location…');
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const acc = Math.round(pos.coords.accuracy);
+      userLocation = { lat, lng };
+      // Show coordinates immediately
+      setLocationUI('success', `${lat.toFixed(5)}, ${lng.toFixed(5)} · ±${acc}m`);
+      // Then try to get city name
+      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`)
+        .then(r => r.json())
+        .then(d => {
+          const city = d.address?.city || d.address?.town || d.address?.suburb || d.address?.county || '';
+          const area = d.address?.road || d.address?.neighbourhood || '';
+          const display = [area, city].filter(Boolean).join(', ') || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          setLocationUI('success', `📍 ${display} · ±${acc}m`);
+        }).catch(() => {
+          setLocationUI('success', `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)} · ±${acc}m`);
+        });
+    },
+    err => {
+      // GPS blocked/unavailable — silently fall back to Trichy default
+      userLocation = { lat: 10.7905, lng: 78.7047 };
+      const bar = document.getElementById('location-bar');
+      bar.style.background = 'rgba(245,158,11,.15)';
+      bar.style.borderColor = 'rgba(245,158,11,.4)';
+      document.getElementById('location-spinner').style.display = 'none';
+      document.getElementById('location-label').textContent = '📍 Tiruchirappalli (Trichy), Tamil Nadu';
+      document.getElementById('location-status').textContent = 'Default location set — tap to allow GPS for exact results';
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+
+/* ══════════════════════════════════════════════
+   FETCH REAL HOSPITALS — Overpass API (OSM)
+══════════════════════════════════════════════ */
+async function fetchRealHospitals(lat, lng, radiusKm = 10) {
+  const r = radiusKm * 1000;
+  const query = `[out:json][timeout:25];(node["amenity"="hospital"](around:${r},${lat},${lng});way["amenity"="hospital"](around:${r},${lat},${lng});node["amenity"="clinic"](around:${r},${lat},${lng});node["healthcare"="hospital"](around:${r},${lat},${lng});way["healthcare"="hospital"](around:${r},${lat},${lng}););out center;`;
+
+  // Try multiple Overpass mirrors in sequence
+  const MIRRORS = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass.openstreetmap.ru/api/interpreter',
+  ];
+
+  let data = null;
+  for (const url of MIRRORS) {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(query)
+      });
+      if (!resp || !resp.ok) continue;
+      data = await resp.json();
+      if (data && data.elements) break;
+    } catch(e) {
+      /* mirror unavailable, try next */
+    }
+  }
+
+  if (!data || !data.elements) throw new Error('blocked');
+
+  return data.elements
+    .map((el, i) => {
+      const lat2 = el.lat || el.center?.lat;
+      const lng2 = el.lon || el.center?.lon;
+      if (!lat2 || !lng2) return null;
+      const tags = el.tags || {};
+      const name = tags.name || tags['name:en'] || 'Hospital';
+      if (name === 'Hospital' && !tags.name) return null; // skip unnamed
+      const phone = tags.phone || tags['contact:phone'] || tags['contact:mobile'] || '';
+      const website = tags.website || tags['contact:website'] || tags.url || '';
+      const emergency = tags.emergency === 'yes' || !!tags['emergency'];
+      const beds = parseInt(tags.beds) || null;
+      const specRaw = tags.healthcare_specialty || tags.medical_specialty || '';
+      const specialty = specRaw ? specRaw.split(';').map(s => s.trim()).filter(Boolean) : ['General'];
+      const amenity = tags.amenity || tags.healthcare || 'hospital';
+      const type = amenity === 'clinic' ? 'Clinic' : (tags.operator_type === 'government' ? 'Government' : 'Hospital');
+      return {
+        id: 'osm_' + el.id,
+        name,
+        city: tags['addr:city'] || tags['addr:suburb'] || '',
+        state: tags['addr:state'] || '',
+        address: [tags['addr:housenumber'], tags['addr:street'], tags['addr:suburb']].filter(Boolean).join(', ') || '',
+        lat: lat2, lng: lng2,
+        phone, website,
+        specialty: specialty.slice(0,4),
+        type,
+        emergency,
+        icu: tags.icu === 'yes',
+        beds: beds || '—',
+        timings: tags.opening_hours || '24×7',
+        rating: null, reviews: null, price: null,
+        // OSM source flag
+        isOSM: true,
+        osm_url: `https://www.openstreetmap.org/${el.type}/${el.id}`
+      };
+    })
+    .filter(Boolean)
+    .sort((a,b) => calcDist(lat,lng,a.lat,a.lng) - calcDist(lat,lng,b.lat,b.lng));
+}
+
+
+function buildChips() {
+  const wrap = document.getElementById('chips-wrap');
+  Object.keys(SYMPTOM_CATEGORIES).forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'chip';
+    btn.textContent = cat;
+    btn.onclick = () => {
+      const syms = SYMPTOM_CATEGORIES[cat].map(s => s.toLowerCase());
+      selectedSymptoms = syms;
+      document.getElementById('symptom-input').value = syms[0];
+      navigateToResults();
+    };
+    wrap.appendChild(btn);
+  });
+}
+
+/* ══════════════════════════════════════════════
+   PAGE NAV
+══════════════════════════════════════════════ */
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  window.scrollTo(0, 0);
+  requestAnimationFrame(function() {
+    if (id === 'maps') {
+      renderResultsPage();
+      // After layout paint, tell Leaflet the container size may have changed
+      setTimeout(function() {
+        try { if (_mainMap) _mainMap.invalidateSize(); } catch(e) {}
+      }, 150);
+    }
+    if (id === 'doctors') renderDoctorsPage();
+    if (id === 'scanner') renderScannerPage();
+  });
+}
+
+function newSearch() {
+  selectedSymptoms = [];
+  expandedHospitalId = null;
+  expandedMedIndex = null;
+  LIVE_HOSPITALS = [];
+  document.getElementById('symptom-input').value = '';
+  document.getElementById('clear-btn').classList.remove('visible');
+  hideSuggestions();
+  showPage('home');
+}
+
+function closeScannerPage() {
+  const prev = selectedSymptoms.length ? 'maps' : 'home';
+  showPage(prev);
+}
+
+/* ══════════════════════════════════════════════
+   SEARCH
+══════════════════════════════════════════════ */
+function handleInput(val) {
+  const clearBtn = document.getElementById('clear-btn');
+  clearBtn.classList.toggle('visible', val.length > 0);
+  const trimmed = val.trim().toLowerCase();
+  if (!trimmed) { hideSuggestions(); return; }
+  const matched = ALL_SYMPTOMS_SUGGESTIONS.filter(s => s.toLowerCase().includes(trimmed)).slice(0, 8);
+  if (matched.length) {
+    const list = document.getElementById('sugg-list');
+    list.innerHTML = matched.map(s => `
+      <button class="sugg-item" onclick="selectSuggestion('${s.replace(/'/g,"\\'")}')">
+        <span class="sugg-dot">•</span><span style="text-transform:capitalize">${s}</span>
+      </button>`).join('');
+    document.getElementById('suggestions').classList.add('visible');
+  } else { hideSuggestions(); }
+}
+
+function hideSuggestions() { document.getElementById('suggestions').classList.remove('visible'); }
+
+function selectSuggestion(s) {
+  document.getElementById('symptom-input').value = s;
+  document.getElementById('clear-btn').classList.add('visible');
+  hideSuggestions();
+}
+
+function clearInput() {
+  document.getElementById('symptom-input').value = '';
+  document.getElementById('clear-btn').classList.remove('visible');
+  hideSuggestions();
+}
+
+document.addEventListener('click', e => {
+  const wrap = document.querySelector('.search-input-wrap');
+  if (wrap && !wrap.contains(e.target)) hideSuggestions();
+});
+
+function submitSearch() {
+  const val = document.getElementById('symptom-input').value.trim().toLowerCase();
+  if (!val) { alert('Please type a symptom first.'); return; }
+  const allDocSymptoms = [...new Set(Object.values(DOCTORS_DATABASE).flat().flatMap(d => d.preferredProblems.map(s => s.toLowerCase())))];
+  const matched = new Set();
+  [...ALL_SYMPTOMS_SUGGESTIONS, ...allDocSymptoms].forEach(s => {
+    if (val.includes(s.toLowerCase()) || s.toLowerCase().includes(val)) matched.add(s.toLowerCase());
+  });
+  selectedSymptoms = matched.size > 0 ? Array.from(matched) : [val];
+  navigateToResults();
+}
+
+async function navigateToResults() {
+  showPage('maps');
+  // Show loading state
+  document.getElementById('hosp-count').textContent = '— fetching…';
+  document.getElementById('hospitals-list').innerHTML = `
+    <div style="text-align:center;padding:40px 20px;color:#94a3b8">
+      <div style="font-size:2rem;margin-bottom:10px">🏥</div>
+      <p style="font-weight:700;font-size:.95rem;color:#1a56db">Finding real hospitals near you…</p>
+      <p style="font-size:.78rem;margin-top:6px">Querying OpenStreetMap database</p>
+      <div style="margin-top:14px;width:40px;height:40px;border:4px solid #bfdbfe;border-top-color:#1a56db;border-radius:50%;animation:spin 1s linear infinite;margin-left:auto;margin-right:auto"></div>
+    </div>`;
+
+  try {
+    const hospitals = await fetchRealHospitals(userLocation.lat, userLocation.lng, 15);
+    LIVE_HOSPITALS = hospitals.length >= 3 ? hospitals : [];
+    if (!hospitals.length) {
+      document.getElementById('hospitals-list').innerHTML = `
+        <div style="text-align:center;padding:30px;color:#94a3b8">
+          <p style="font-weight:700">No hospitals found within 15km</p>
+          <p style="font-size:.78rem;margin-top:6px">Showing database results instead</p>
+        </div>`;
+    }
+  } catch(e) {
+    LIVE_HOSPITALS = [];
+    /* Overpass unavailable — using static data */
+    document.getElementById('hosp-count').textContent = '(static data — live fetch blocked)';
+  }
+  renderResultsPage();
+}
+
+/* ══════════════════════════════════════════════
+   DISTANCE
+══════════════════════════════════════════════ */
+function calcDist(lat1, lng1, lat2, lng2) {
+  const R = 6371, dLat = (lat2-lat1)*Math.PI/180, dLng = (lng2-lng1)*Math.PI/180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))).toFixed(1);
+}
+
+function getHospitalsWithDistance() {
+  const src = LIVE_HOSPITALS.length ? LIVE_HOSPITALS : ALL_HOSPITALS_STATIC;
+  const withDist = src.map(h => ({ ...h, distance: parseFloat(calcDist(userLocation.lat, userLocation.lng, h.lat, h.lng)) }));
+  // Always prioritise Trichy hospitals first, then sort by distance within each group
+  withDist.sort((a, b) => {
+    const aTrichy = (a.city && a.city.toLowerCase().includes('trichy')) ? 0 : 1;
+    const bTrichy = (b.city && b.city.toLowerCase().includes('trichy')) ? 0 : 1;
+    if (aTrichy !== bTrichy) return aTrichy - bTrichy;
+    return a.distance - b.distance;
+  });
+  return withDist;
+}
+
+/* ══════════════════════════════════════════════
+   MAP ENGINE v6 — Single persistent Leaflet instances
+   Maps are created ONCE and never destroyed.
+   Re-renders just reposition + re-layer the existing map.
+   This eliminates all _leaflet_pos errors permanently.
+══════════════════════════════════════════════ */
+
+// ── State ──────────────────────────────────────────────────────────────────
+var _mainMap      = null;   // single persistent main map
+var _nmMap        = null;   // single persistent nearby map
+var _mainLayers   = [];     // current marker/layer refs on main map
+var _nmLayers     = [];     // current marker/layer refs on nm map
+var _mainReady    = false;  // has main map been initialised yet
+var _nmReady      = false;  // has nm map been initialised yet
+
+// ── Safe layer helpers ─────────────────────────────────────────────────────
+function _clearLayers(map, layers) {
+  layers.forEach(function(l) {
+    try { if (map && l) map.removeLayer(l); } catch(e) {}
+  });
+  layers.length = 0;
+}
+
+function _addLayer(map, layers, layer) {
+  try { layer.addTo(map); layers.push(layer); } catch(e) {}
+  return layer;
+}
+
+// ── Icon factories ─────────────────────────────────────────────────────────
+function _userIcon() {
+  return L.divIcon({
+    className: '',
+    html: '<div style="width:30px;height:30px;background:#06b6d4;border:3px solid #fff;'
+        + 'border-radius:50%;box-shadow:0 0 0 6px rgba(6,182,212,.25),0 3px 10px rgba(0,0,0,.3);'
+        + 'display:flex;align-items:center;justify-content:center;font-size:14px;">📍</div>',
+    iconSize: [30, 30], iconAnchor: [15, 15]
+  });
+}
+
+function _hospIcon(index, emergency) {
+  var color  = index === 0 ? '#ef4444' : (emergency ? '#f97316' : '#1a56db');
+  var sz     = index === 0 ? 34 : 28;
+  return L.divIcon({
+    className: '',
+    html: '<div style="width:' + sz + 'px;height:' + sz + 'px;background:' + color + ';'
+        + 'border:2.5px solid #fff;border-radius:50%;box-shadow:0 3px 10px rgba(0,0,0,.3);'
+        + 'display:flex;align-items:center;justify-content:center;'
+        + 'font-size:' + (index === 0 ? 13 : 11) + 'px;font-weight:800;color:#fff;font-family:sans-serif">'
+        + (index + 1) + '</div>',
+    iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2]
+  });
+}
+
+// ── Main map ───────────────────────────────────────────────────────────────
+function _ensureMainMap() {
+  if (_mainReady) return true;
+  var container = document.getElementById('leaflet-map');
+  if (!container || container.offsetParent === null) return false; // not visible yet
+  try {
+    _mainMap = L.map('leaflet-map', { zoomControl: true, scrollWheelZoom: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      maxZoom: 19
+    }).addTo(_mainMap);
+    _mainReady = true;
+    return true;
+  } catch(e) { return false; }
+}
+
+function renderMap() {
+  // Retry until Leaflet JS is loaded
+  if (typeof L === 'undefined') { setTimeout(renderMap, 300); return; }
+
+  // Retry until container is visible and in DOM
+  if (!_ensureMainMap()) { setTimeout(renderMap, 200); return; }
+
+  var lat   = userLocation.lat;
+  var lng   = userLocation.lng;
+  var hosps = getHospitalsWithDistance().slice(0, 20);
+  var zoom  = 13;
+
+  // Clear old markers
+  _clearLayers(_mainMap, _mainLayers);
+
+  // User marker
+  _addLayer(_mainMap, _mainLayers,
+    L.marker([lat, lng], { icon: _userIcon(), zIndexOffset: 1000 })
+      .bindPopup('<b>📍 Your Location</b>')
+  );
+
+  // Hospital markers
+  var bounds = [[lat, lng]];
+  hosps.forEach(function(h, i) {
+    var popup = '<div style="font-family:sans-serif;min-width:190px;line-height:1.75">'
+      + '<b style="font-size:.85rem;color:#1e293b">' + h.name + '</b><br>'
+      + '<span style="font-size:.72rem;color:#64748b">📍 ' + [h.city, h.state].filter(Boolean).join(', ') + '</span><br>'
+      + '<span style="font-size:.75rem;color:#f97316;font-weight:700">' + h.distance + ' km away</span><br>'
+      + (h.emergency ? '<span style="font-size:.7rem;color:#dc2626;font-weight:700">🚨 Emergency</span><br>' : '')
+      + (h.phone ? '<a href="tel:' + h.phone + '" style="font-size:.72rem;color:#059669;font-weight:700;text-decoration:none">📞 ' + h.phone + '</a><br>' : '')
+      + '<a href="https://www.google.com/maps/dir/?api=1&origin=' + lat + ',' + lng
+        + '&destination=' + h.lat + ',' + h.lng + '&travelmode=driving" target="_blank" rel="noopener"'
+        + ' style="display:inline-block;margin-top:6px;padding:6px 12px;border-radius:8px;'
+        + 'background:linear-gradient(135deg,#1a56db,#0891b2);color:#fff;font-weight:700;font-size:.72rem;text-decoration:none">🗺 Directions</a>'
+      + '</div>';
+    _addLayer(_mainMap, _mainLayers,
+      L.marker([h.lat, h.lng], { icon: _hospIcon(i, h.emergency) }).bindPopup(popup)
+    );
+    bounds.push([h.lat, h.lng]);
+  });
+
+  // Fit view
+  try {
+    if (bounds.length > 1) {
+      _mainMap.fitBounds(bounds, { padding: [30, 30], maxZoom: zoom });
+    } else {
+      _mainMap.setView([lat, lng], zoom);
+    }
+    setTimeout(function() { try { _mainMap.invalidateSize(); } catch(e) {} }, 100);
+  } catch(e) {}
+}
+
+// ── Nearby map ─────────────────────────────────────────────────────────────
+function _ensureNmMap() {
+  if (_nmReady) return true;
+  var container = document.getElementById('nm-leaflet-map');
+  if (!container || container.offsetParent === null) return false;
+  try {
+    _nmMap = L.map('nm-leaflet-map', { zoomControl: true, scrollWheelZoom: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      maxZoom: 19
+    }).addTo(_nmMap);
+    _nmReady = true;
+    return true;
+  } catch(e) { return false; }
+}
+
+async function renderNearbyMap(lat, lng) {
+  if (typeof L === 'undefined') { setTimeout(function(){ renderNearbyMap(lat,lng); }, 300); return; }
+  if (!_ensureNmMap()) { setTimeout(function(){ renderNearbyMap(lat,lng); }, 200); return; }
+
+  _clearLayers(_nmMap, _nmLayers);
+
+  var zoom = nmRadius <= 5 ? 14 : nmRadius <= 10 ? 13 : nmRadius <= 20 ? 12 : 11;
+
+  // User marker
+  _addLayer(_nmMap, _nmLayers,
+    L.marker([lat, lng], { icon: _userIcon(), zIndexOffset: 1000 })
+      .bindPopup('<b>📍 Your Location</b>').openPopup()
+  );
+
+  _nmMap.setView([lat, lng], zoom);
+  setTimeout(function() { try { _nmMap.invalidateSize(); } catch(e) {} }, 100);
+
+  // Fetch hospitals
+  var hospitals = [];
+  try { hospitals = await fetchRealHospitals(lat, lng, nmRadius); } catch(e) {}
+  if (!hospitals.length) {
+    hospitals = ALL_HOSPITALS_STATIC
+      .map(function(h) { return Object.assign({}, h, { distance: parseFloat(calcDist(lat, lng, h.lat, h.lng)) }); })
+      .sort(function(a, b) { return a.distance - b.distance; })
+      .slice(0, 15);
+  }
+
+  document.getElementById('nm-gps-text').textContent =
+    '✅ Found ' + hospitals.length + ' hospitals within ' + nmRadius + 'km';
+
+  // Plot hospital markers
+  var bounds = [[lat, lng]];
+  hospitals.forEach(function(h, i) {
+    var dist = typeof h.distance === 'number' ? h.distance.toFixed(1) : h.distance;
+    var popup = '<div style="font-family:sans-serif;min-width:200px;line-height:1.75">'
+      + '<b style="font-size:.88rem;color:#1e293b">' + h.name + '</b><br>'
+      + '<span style="font-size:.72rem;color:#64748b">📍 ' + [h.city, h.state].filter(Boolean).join(', ') + '</span><br>'
+      + '<span style="font-size:.78rem;color:#f97316;font-weight:700">' + dist + ' km away</span>'
+      + (h.rating ? ' · <span style="color:#d97706;font-size:.72rem">⭐ ' + h.rating + '</span>' : '') + '<br>'
+      + (h.emergency ? '<span style="font-size:.7rem;color:#dc2626;font-weight:700">🚨 Emergency Available</span><br>' : '')
+      + (h.phone ? '<a href="tel:' + h.phone + '" style="font-size:.75rem;color:#059669;font-weight:700;text-decoration:none">📞 ' + h.phone + '</a><br>' : '')
+      + '<div style="display:flex;gap:6px;margin-top:8px">'
+      + '<a href="https://www.google.com/maps/dir/?api=1&origin=' + lat + ',' + lng
+        + '&destination=' + h.lat + ',' + h.lng + '&travelmode=driving" target="_blank" rel="noopener"'
+        + ' style="flex:1;padding:6px;border-radius:8px;background:linear-gradient(135deg,#1a56db,#0891b2);'
+        + 'color:#fff;font-weight:700;font-size:.7rem;text-align:center;text-decoration:none">🗺 Directions</a>'
+      + (h.phone ? '<a href="tel:' + h.phone + '" style="flex:1;padding:6px;border-radius:8px;background:#059669;color:#fff;font-weight:700;font-size:.7rem;text-align:center;text-decoration:none">📞 Call</a>' : '')
+      + '</div></div>';
+
+    _addLayer(_nmMap, _nmLayers,
+      L.marker([h.lat, h.lng], { icon: _hospIcon(i, h.emergency) }).bindPopup(popup)
+    );
+    bounds.push([h.lat, h.lng]);
+  });
+
+  try {
+    if (bounds.length > 1) _nmMap.fitBounds(bounds, { padding: [30, 30], maxZoom: zoom });
+    setTimeout(function() { try { _nmMap.invalidateSize(); } catch(e) {} }, 150);
+  } catch(e) {}
+
+  renderNmHospitalCards(hospitals, lat, lng);
+}
+
+// ── Route (Google Maps external) ───────────────────────────────────────────
+function drawRouteToHospital(destLat, destLng, name) {
+  var origin = encodeURIComponent(userLocation.lat + ',' + userLocation.lng);
+  var dest   = encodeURIComponent(destLat + ',' + destLng);
+  window.open(
+    'https://www.google.com/maps/dir/?api=1&origin=' + origin
+    + '&destination=' + dest + '&travelmode=driving',
+    '_blank'
+  );
+}
+
+function stopVehicleAnim() {}   // no-op — no animation loop anymore
+
+window.renderMap = renderMap;
+window.drawRouteToHospital = drawRouteToHospital;
+window.stopVehicleAnim = stopVehicleAnim;
+
+/* ══════════════════════════════════════════════
+   RESULTS / HOSPITALS PAGE
+══════════════════════════════════════════════ */
+function renderResultsPage() {
+  // Symptom tags
+  const tagsEl = document.getElementById('symptom-tags');
+  tagsEl.innerHTML = selectedSymptoms.slice(0,5).map(s => `<span class="symptom-tag">${s}</span>`).join('');
+  if (selectedSymptoms.length > 5) tagsEl.innerHTML += `<span class="symptom-tag">+${selectedSymptoms.length-5} more</span>`;
+
+  // Hospitals
+  const hosps = getHospitalsWithDistance();
+  const isLive = LIVE_HOSPITALS.length > 0;
+  document.getElementById('hosp-count').textContent = `(${hosps.length}${isLive ? ' real nearby' : ''})`;
+  const list = document.getElementById('hospitals-list');
+  list.innerHTML = '';
+
+  if (isLive) {
+    list.insertAdjacentHTML('beforeend', `
+      <div style="background:linear-gradient(135deg,#ecfdf5,#d1fae5);border:1px solid #6ee7b7;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:.78rem;color:#065f46;display:flex;align-items:center;gap:8px">
+        <span style="font-size:1.1rem">📡</span>
+        <span><strong>Live data</strong> — showing ${hosps.length} real hospitals within 15km of your location from OpenStreetMap</span>
+      </div>`);
+  }
+
+  hosps.forEach((h, i) => {
+    const div = document.createElement('div');
+    div.className = 'hospital-card' + (expandedHospitalId === h.id ? ' selected' : '');
+    div.id = 'hcard-' + h.id;
+    div.style.animationDelay = (i * 0.04) + 's';
+
+    const ratingHtml = h.rating ? `<div class="hospital-rating">⭐ ${h.rating}</div>` : '';
+    const priceHtml  = h.price  ? `<div class="hospital-price price-${h.price}">${h.price} cost</div>` : '';
+    const phoneBtn   = h.phone  ? `<a href="tel:${h.phone}" class="haction-btn haction-call">
+      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 2.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.06 6.06l1.41-1.41a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      ${h.phone}</a>` : '';
+    const webBtn     = h.website ? `<a href="${h.website.startsWith('http')?h.website:'https://'+h.website}" target="_blank" rel="noopener noreferrer" class="haction-btn haction-web" title="Open ${h.name} official website">
+      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      🌐 Website</a>` : '';
+    const osmBtn     = h.osm_url ? `<a href="${h.osm_url}" target="_blank" class="haction-btn" style="background:#059669;color:#fff">
+      🗺 OSM</a>` : '';
+    const mapsBtn    = `<button onclick="drawRouteToHospital(${h.lat},${h.lng},'${h.name.replace(/'/g,"\\'")}')" class="haction-btn haction-map">
+      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      🚗 Route</button>
+    <a href="https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}&destination=${h.lat},${h.lng}&travelmode=driving" target="_blank" rel="noopener noreferrer" class="haction-btn" style="background:#6d28d9;color:#fff">
+      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      GMaps</a>`;
+
+    const expandStats = h.isOSM ? `
+      <div class="exp-stat exp-blue"><p>${typeof h.beds==='number'?h.beds:'—'}</p><p>Beds</p></div>
+      <div class="exp-stat exp-green"><p>${h.timings||'—'}</p><p>Hours</p></div>
+      <div class="exp-stat exp-oran"><p>${h.icu?'✅ ICU':'—'}</p><p>ICU</p></div>
+      <div class="exp-stat exp-purp"><p>${h.emergency?'✅ Yes':'—'}</p><p>Emergency</p></div>
+    ` : `
+      <div class="exp-stat exp-blue"><p>${h.beds}</p><p>Beds</p></div>
+      <div class="exp-stat exp-green"><p>${h.timings}</p><p>Hours</p></div>
+      <div class="exp-stat exp-purp"><p>${(h.reviews||0).toLocaleString()}</p><p>Reviews</p></div>
+      <div class="exp-stat exp-oran"><p>${h.icu?'✅ ICU':'No ICU'}</p><p>ICU</p></div>
+    `;
+
+    div.innerHTML = `
+      <div class="hospital-card-top" onclick="toggleHospital('${h.id}')">
+        <div class="hospital-rank ${i===0?'rank-1':'rank-n'}">${i+1}</div>
+        <div class="hospital-info">
+          <div class="hospital-name">${h.website ? `<a href="${h.website}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">${h.name} ↗</a>` : h.name}</div>
+          <div class="hospital-addr">📍 ${[h.address,h.city,h.state].filter(Boolean).join(' · ') || 'See map'}</div>
+          <div class="hospital-tags">
+            <span class="htag htag-type">${h.type||'Hospital'}</span>
+            ${(h.specialty||[]).map(s=>`<span class="htag htag-spec">${s}</span>`).join('')}
+            ${h.emergency?'<span class="htag htag-emg">🚨 Emergency</span>':''}
+          </div>
+        </div>
+        <div class="hospital-meta">
+          <div class="hospital-dist">${h.distance} km</div>
+          ${ratingHtml}${priceHtml}
+        </div>
+      </div>
+      <div class="hospital-actions">
+        ${phoneBtn}${webBtn}${osmBtn}${mapsBtn}
+      </div>
+      <div class="hospital-expand${expandedHospitalId===h.id?' visible':''}" id="hexp-${h.id}">
+        ${expandStats}
+      </div>`;
+    list.appendChild(div);
+  });
+
+  // Medicines
+  const meds = MEDICINE_DATABASE[selectedSymptoms[0]] || MEDICINE_DATABASE['default'];
+  const medList = document.getElementById('medicines-list');
+  medList.innerHTML = meds.map((m,i) => `
+    <div class="med-item" onclick="toggleMed(${i})">
+      <div class="med-item-top">
+        <span class="med-name">${m.name}</span>
+        <span class="med-price">${m.price}</span>
+      </div>
+      <div class="med-expand${expandedMedIndex===i?' visible':''}" id="med-${i}">
+        <p>💊 ${m.dose}</p>
+        <p>📋 ${m.type}</p>
+      </div>
+    </div>`).join('');
+
+  // Food
+  const food = FOOD_RECOMMENDATIONS[selectedSymptoms[0]] || FOOD_RECOMMENDATIONS['default'];
+  document.getElementById('food-tips').innerHTML = `
+    <div class="food-section">
+      <p class="food-label eat">✅ EAT:</p>
+      <ul class="food-items food-eat">${food.eat.map(f=>`<li>• ${f}</li>`).join('')}</ul>
+    </div>
+    <div class="food-section" style="margin-top:10px">
+      <p class="food-label avoid">❌ AVOID:</p>
+      <ul class="food-items food-avoid">${food.avoid.map(f=>`<li>• ${f}</li>`).join('')}</ul>
+    </div>`;
+
+  // Map
+  setTimeout(() => renderMap(), 100);
+}
+
+function toggleHospital(id) {
+  expandedHospitalId = expandedHospitalId === id ? null : id;
+  document.querySelectorAll('.hospital-card').forEach(c => c.classList.remove('selected'));
+  document.querySelectorAll('.hospital-expand').forEach(e => e.classList.remove('visible'));
+  if (expandedHospitalId) {
+    document.getElementById('hcard-' + id)?.classList.add('selected');
+    document.getElementById('hexp-' + id)?.classList.add('visible');
+  }
+}
+
+function toggleMed(i) {
+  expandedMedIndex = expandedMedIndex === i ? null : i;
+  document.querySelectorAll('.med-expand').forEach(e => e.classList.remove('visible'));
+  if (expandedMedIndex !== null) document.getElementById('med-' + i)?.classList.add('visible');
+}
+
+/* ══════════════════════════════════════════════
+   DOCTORS PAGE
+══════════════════════════════════════════════ */
+function renderDoctorsPage() {
+  const hosps = getHospitalsWithDistance();
+  const nearbyDoctors = [];
+  hosps.forEach(h => {
+    const docs = DOCTORS_DATABASE[h.id] || [];
+    const matched = docs.filter(doc => selectedSymptoms.some(s => doc.preferredProblems.includes(s)));
+    const toShow = matched.length > 0 ? matched : docs.slice(0,2);
+    toShow.forEach(doc => nearbyDoctors.push({ ...doc,
+      hospitalName: h.name, hospitalAddress: h.address, hospitalCity: h.city, hospitalState: h.state,
+      hospitalPhone: h.phone, hospitalWebsite: h.website, hospitalLat: h.lat, hospitalLng: h.lng,
+      hospitalRating: h.rating, hospitalBeds: h.beds, hospitalTimings: h.timings, hospitalIcu: h.icu,
+      distanceKm: h.distance }));
+  });
+  nearbyDoctors.sort((a,b) => {
+    const aM = selectedSymptoms.some(s => a.preferredProblems.includes(s));
+    const bM = selectedSymptoms.some(s => b.preferredProblems.includes(s));
+    if (aM !== bM) return bM ? 1 : -1;
+    if (a.availableToday !== b.availableToday) return a.availableToday ? -1 : 1;
+    return a.distanceKm - b.distanceKm;
+  });
+
+  // symptom tags
+  const dTags = document.getElementById('doctor-symptom-tags');
+  dTags.innerHTML = selectedSymptoms.slice(0,3).map(s=>`<span class="symptom-tag">${s}</span>`).join('');
+  if (selectedSymptoms.length > 3) dTags.innerHTML += `<span class="symptom-tag">+${selectedSymptoms.length-3}</span>`;
+
+  document.getElementById('doc-count-label').textContent = `${nearbyDoctors.length} doctors · sorted by distance`;
+
+  const grid = document.getElementById('doctors-grid');
+  if (nearbyDoctors.length === 0) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:60px 20px;color:#94a3b8"><p style="font-size:3rem">🔍</p><p style="font-weight:700;font-size:1.1rem;margin-top:12px">No matching doctors found</p><p style="font-size:.85rem;margin-top:6px">Try a different symptom</p></div>`;
+    return;
+  }
+  grid.innerHTML = nearbyDoctors.map((doc, idx) => {
+    const isMatched = selectedSymptoms.some(s => doc.preferredProblems.includes(s));
+    const initials = doc.name.split(' ').filter(w=>w).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    return `
+      <div class="doctor-card ${isMatched?'matched':''}" style="animation-delay:${idx*.04}s" onclick="openDoctorDetail(${idx})">
+        <div class="doc-header ${isMatched?'matched':'unmatched'}">
+          <div class="doc-avatar">${initials}</div>
+          <div class="doc-header-info">
+            <div class="doc-name">👨‍⚕️ ${doc.name}</div>
+            <div class="doc-spec">${doc.speciality}</div>
+          </div>
+          <div class="doc-header-right">
+            <div class="doc-rating">⭐ ${doc.rating}</div>
+            ${isMatched ? '<div class="doc-match-badge">✓ Match</div>' : ''}
+          </div>
+        </div>
+        <div class="doc-body">
+          <div class="doc-hospital">
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${doc.hospitalName}</span>
+          </div>
+          <div class="doc-location">
+            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            ${doc.hospitalCity}, ${doc.hospitalState}
+            <span class="doc-dist">${doc.distanceKm} km</span>
+          </div>
+        </div>
+        <div class="doc-footer">
+          <div class="doc-tags">
+            <span class="doc-fee">${doc.fee}</span>
+            <span class="doc-exp">${doc.experience} yrs</span>
+          </div>
+          <span class="doc-avail ${doc.availableToday?'avail-yes':'avail-no'}">${doc.availableToday?'✅ Available':'❌ Busy'}</span>
+        </div>
+        <div class="doc-card-cta ${isMatched?'matched':'unmatched'}">View Full Details →</div>
+      </div>`;
+  }).join('');
+
+  // Store for detail access
+  window._nearbyDoctors = nearbyDoctors;
+}
+
+function openDoctorDetail(idx) {
+  selectedDoctor = window._nearbyDoctors[idx];
+  renderDoctorDetail();
+  showPage('doctor-detail');
+}
+
+/* ══════════════════════════════════════════════
+   DOCTOR DETAIL
+══════════════════════════════════════════════ */
+function renderDoctorDetail() {
+  const doc = selectedDoctor;
+  if (!doc) return;
+  const initials = doc.name.split(' ').filter(w=>w).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  document.getElementById('doctor-detail-content').innerHTML = `
+    <div class="detail-hero">
+      <div class="detail-hero-top">
+        <div class="detail-avatar">${initials}</div>
+        <div class="detail-hero-info">
+          <div class="detail-role">👨‍⚕️ Doctor Profile</div>
+          <div class="detail-name">${doc.name}</div>
+          <div class="detail-spec">${doc.speciality}</div>
+          <div class="detail-qual">${doc.qualification}</div>
+        </div>
+      </div>
+      <div class="detail-badges">
+        <span class="det-badge det-badge-yellow">⭐ ${doc.rating}</span>
+        <span class="det-badge ${doc.availableToday?'det-badge-green':'det-badge-red'}">${doc.availableToday?'✅ Available Today':'❌ Not Available Today'}</span>
+        <span class="det-badge det-badge-white">${doc.fee} / visit</span>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-box stat-blue"><div class="stat-emoji">🎓</div><div class="stat-val">${doc.experience} Yrs</div><div class="stat-lbl">Experience</div></div>
+      <div class="stat-box stat-purp"><div class="stat-emoji">👥</div><div class="stat-val">${doc.patients.toLocaleString()}+</div><div class="stat-lbl">Patients</div></div>
+      <div class="stat-box stat-green"><div class="stat-emoji">💰</div><div class="stat-val">${doc.fee}</div><div class="stat-lbl">Fee</div></div>
+    </div>
+
+    <div class="detail-section">
+      <h2>🎯 Specializes In</h2>
+      <div class="specializes-tags">${doc.preferredProblems.map(p=>`<span class="spec-tag">${p}</span>`).join('')}</div>
+    </div>
+
+    <div class="detail-section">
+      <h2>🏥 Hospital Information</h2>
+      <div class="hosp-info-row hi-blue">
+        <svg class="hi-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1a56db" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <div><div class="hi-val">${doc.hospitalName}</div><div class="hi-lbl">Hospital Name</div></div>
+      </div>
+      <div class="hosp-info-row hi-orange">
+        <svg class="hi-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <div><div class="hi-val">${doc.hospitalAddress}</div><div class="hi-lbl">${doc.hospitalCity}, ${doc.hospitalState}</div></div>
+      </div>
+      <div class="hosp-mini-grid">
+        <div class="hosp-mini green">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <div><div class="hm-val">${doc.hospitalTimings}</div><div class="hm-lbl">Timings</div></div>
+        </div>
+        <div class="hosp-mini purp">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <div><div class="hm-val">${doc.hospitalIcu ? 'ICU Available' : 'No ICU'}</div><div class="hm-lbl">Facility</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="action-buttons">
+      <a href="tel:${doc.phone}" class="action-btn action-btn-green">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 2.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.06 6.06l1.41-1.41a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        Call Doctor Directly — ${doc.phone}
+      </a>
+      <a href="tel:${doc.hospitalPhone}" class="action-btn action-btn-blue">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 2.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.06 6.06l1.41-1.41a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        Call Hospital — ${doc.hospitalPhone}
+      </a>
+      <div class="action-mini-row">
+        <a href="${doc.hospitalWebsite && doc.hospitalWebsite.startsWith('http') ? doc.hospitalWebsite : 'https://' + doc.hospitalWebsite}" target="_blank" rel="noopener noreferrer" class="action-mini action-mini-web">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          🌐 Hospital Website
+        </a>
+        <a href="https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}&destination=${doc.hospitalLat},${doc.hospitalLng}&travelmode=driving" target="_blank" rel="noopener noreferrer" class="action-mini action-mini-map">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          Get Directions
+        </a>
+      </div>
+    </div>
+    <div class="disclaimer">⚠️ Always call ahead to confirm appointment availability. Doctor schedules may vary.</div>`;
+}
+
+/* ══════════════════════════════════════════════
+   SCANNER
+══════════════════════════════════════════════ */
+function renderScannerPage() {
+  document.getElementById('scanner-modes').style.display = 'grid';
+  document.getElementById('scan-ui').style.display = 'none';
+  resetScanUI();
+}
+
+function openScanMode(mode) {
+  scanMode = mode;
+  document.getElementById('scanner-modes').style.display = 'none';
+  document.getElementById('scan-ui').style.display = 'block';
+  const configs = {
+    skin: { emoji:'🔬', title:'Skin & Allergy Scanner', desc:'Upload a clear, well-lit photo of the affected skin area' },
+    xray: { emoji:'🩻', title:'X-Ray Analyzer', desc:'Upload a high-quality X-ray image for AI analysis' },
+    report: { emoji:'📋', title:'Patient Report Analyzer', desc:'Upload a photo/screenshot of your blood test, lab report, or any medical document' }
+  };
+  const cfg = configs[mode] || configs.skin;
+  document.getElementById('scan-mode-emoji').textContent = cfg.emoji;
+  document.getElementById('scan-mode-title').textContent = cfg.title;
+  document.getElementById('scan-mode-desc').textContent = cfg.desc;
+  resetScanUI();
+}
+
+function closeScanUI() {
+  document.getElementById('scanner-modes').style.display = 'grid';
+  document.getElementById('scan-ui').style.display = 'none';
+  resetScanUI();
+}
+
+function resetScanUI() {
+  uploadedImageB64 = null;
+  document.getElementById('upload-placeholder').style.display = 'flex';
+  document.getElementById('upload-preview').style.display = 'none';
+  document.getElementById('upload-preview').src = '';
+  document.getElementById('change-btn-label').textContent = 'Select Photo';
+  document.getElementById('analyze-btn').disabled = true;
+  document.getElementById('results-empty').style.display = 'flex';
+  document.getElementById('results-loading').style.display = 'none';
+  document.getElementById('scan-results-content').style.display = 'none';
+}
+
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = reader.result;
+    uploadedImageB64 = dataUrl.split(',')[1];
+    document.getElementById('upload-placeholder').style.display = 'none';
+    const prev = document.getElementById('upload-preview');
+    prev.src = dataUrl;
+    prev.style.display = 'block';
+    document.getElementById('change-btn-label').textContent = 'Change Photo';
+    document.getElementById('analyze-btn').disabled = false;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function runScan() {
+  if (!uploadedImageB64) return;
+  document.getElementById('results-empty').style.display = 'none';
+  document.getElementById('results-loading').style.display = 'flex';
+  document.getElementById('scan-results-content').style.display = 'none';
+  document.getElementById('analyze-btn').disabled = true;
+
+  let prompt = '';
+  if (scanMode === 'skin') {
+    prompt = `You are a friendly medical assistant helping a regular person understand their skin condition. Analyze the image and respond in very simple everyday language. No medical jargon.
+
+Reply in exactly this format:
+
+🔍 WHAT I SEE:
+[1-2 plain sentences describing what the image looks like]
+
+🤔 WHAT THIS MIGHT BE:
+[2-3 possible conditions in simple words]
+
+⚠️ HOW SERIOUS IS IT:
+[Pick one: Not serious / Needs attention soon / See a doctor today / Go to emergency now — then one sentence why]
+
+✅ WHAT YOU SHOULD DO:
+[3-4 simple action steps]
+
+💊 HOME CARE TIPS:
+[2-3 easy home care tips]
+
+Keep it friendly and under 200 words. Do not use asterisks or markdown.`;
+  } else if (scanMode === 'xray') {
+    prompt = `You are a friendly medical assistant helping a regular person understand their X-ray. Analyze the image in very simple everyday language. No medical jargon.
+
+Reply in exactly this format:
+
+🔍 WHAT I SEE:
+[1-2 plain sentences describing the X-ray]
+
+🤔 WHAT THIS MIGHT SHOW:
+[2-3 possible findings in simple words]
+
+⚠️ HOW URGENT IS IT:
+[Pick one: Normal / Needs follow-up / See a doctor today / Go to emergency now — then one sentence why]
+
+✅ WHAT YOU SHOULD DO:
+[3-4 simple action steps]
+
+💊 CARE TIPS:
+[2-3 easy tips]
+
+Keep it friendly and under 200 words. Do not use asterisks or markdown.`;
+  } else { // report
+    prompt = `You are a friendly medical assistant helping a regular person understand their medical report/lab test. Analyze this report image and explain everything in very simple everyday language — like explaining to a friend who has no medical knowledge.
+
+Reply in exactly this format:
+
+🔍 WHAT THIS REPORT IS:
+[1-2 sentences about what kind of test/report this is]
+
+🤔 KEY FINDINGS:
+[List 3-5 important values/results in simple terms — say if each is normal, low, or high]
+
+⚠️ SHOULD I BE WORRIED:
+[Pick one: All looks normal / Minor concern — monitor it / See a doctor soon / See a doctor urgently — then one sentence why]
+
+✅ WHAT YOU SHOULD DO NEXT:
+[3-4 simple action steps]
+
+💊 LIFESTYLE TIPS:
+[2-3 practical tips based on the results]
+
+Keep it friendly, reassuring, and under 250 words. Do not use asterisks or markdown.`;
+  }
+
+  let mediaType = 'image/jpeg';
+  try {
+    const sig = uploadedImageB64.substring(0, 12);
+    const decoded = atob(sig);
+    if (decoded.charCodeAt(0) === 0x89 && decoded.charCodeAt(1) === 0x50) mediaType = 'image/png';
+    else if (decoded.startsWith('GIF')) mediaType = 'image/gif';
+    else if (decoded.startsWith('RIFF')) mediaType = 'image/webp';
+  } catch(e) {}
+
+  const payload = {
+    model: 'claude-sonnet-4-20250514',
+    max_tokens: 1000,
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: mediaType, data: uploadedImageB64 } },
+      { type: 'text', text: prompt }
+    ]}]
+  };
+
+  try {
+    // Use built-in Anthropic API (no key needed in claude.ai environment)
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify(payload)
+    });
+
+    let data;
+    if (resp.ok) {
+      data = await resp.json();
+    } else {
+      // If not in claude.ai environment, show helpful message
+      const errData = await resp.json().catch(() => ({}));
+      throw new Error(errData?.error?.message || 'HTTP ' + resp.status);
+    }
+
+    const text = (data.content||[]).map(c => c.text||'').join('\n').trim() || 'No result returned.';
+    displayScanResult(text);
+  } catch(err) {
+    const msg = String(err.message || err || '');
+    let friendly = '⚠️ Analysis failed.';
+    if (msg.includes('401') || msg.toLowerCase().includes('auth'))
+      friendly = '⚠️ This scanner works when opened inside claude.ai. If you are viewing this as a local file, open it in Claude.ai for full AI analysis.';
+    else if (msg.includes('429'))
+      friendly = '⚠️ Too many requests — please wait 30 seconds and try again.';
+    else if (msg.includes('400'))
+      friendly = '⚠️ Image could not be read. Try a clearer JPG or PNG photo.';
+    else if (msg)
+      friendly = '⚠️ ' + msg;
+    displayScanResult(friendly + '\n\n💡 Make sure you have internet access, then tap Analyze again.');
+  }
+  document.getElementById('analyze-btn').disabled = false;
+}
+
+/* ══════════════════════════════════════════════
+   NEARBY HOSPITALS — Google Maps iframe (no API key needed)
+══════════════════════════════════════════════ */
+let nmRadius = 10;
+
+function setNmRadius(r) {
+  nmRadius = r;
+  document.querySelectorAll('.nm-radius-btn').forEach(b => {
+    b.style.background = '';
+    b.style.borderColor = '';
+    b.style.color = '';
+  });
+  const btn = document.getElementById('nm-r' + r);
+  if (btn) { btn.style.background = '#1a56db'; btn.style.borderColor = '#1a56db'; btn.style.color = '#fff'; }
+  refreshNearbyMap();
+}
+
+async function openNearbyMap() {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-nearbymap').classList.add('active');
+  window.scrollTo(0, 0);
+  await loadNearbyMap();
+}
+
+async function refreshNearbyMap() {
+  document.getElementById('nm-gps-status').style.display = 'flex';
+  document.getElementById('nm-gps-text').textContent = 'Refreshing your location…';
+  document.getElementById('nm-action-btns').style.display = 'none';
+  document.getElementById('nm-info-cards').style.display = 'none';
+  document.getElementById('nm-denied').style.display = 'none';
+  await loadNearbyMap();
+}
+
+async function loadNearbyMap() {
+  document.getElementById('nm-gps-status').style.display = 'flex';
+  document.getElementById('nm-denied').style.display = 'none';
+
+  let lat = userLocation.lat;
+  let lng = userLocation.lng;
+  let locationKnown = false;
+
+  // Try to get fresh GPS
+  try {
+    const pos = await new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error('no geo')); return; }
+      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    });
+    lat = pos.coords.latitude;
+    lng = pos.coords.longitude;
+    userLocation = { lat, lng };
+    locationKnown = true;
+  } catch(e) {
+    locationKnown = (lat !== 10.7905 || lng !== 78.7047);
+  }
+
+  if (!locationKnown && lat === 10.7905 && lng === 78.7047) {
+    await new Promise(r => setTimeout(r, 1200));
+    lat = userLocation.lat; lng = userLocation.lng;
+    locationKnown = (lat !== 10.7905 || lng !== 78.7047);
+  }
+
+  // Reverse geocode
+  let cityName = '';
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`);
+    const d = await r.json();
+    cityName = d.address?.city || d.address?.town || d.address?.suburb || '';
+  } catch(e) {}
+
+  const locLabel = cityName ? `📍 ${cityName} (${lat.toFixed(4)}, ${lng.toFixed(4)})` : `📍 ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  document.getElementById('nm-location-label').textContent = locLabel;
+  document.getElementById('nm-gps-text').textContent = locationKnown
+    ? `✅ Location confirmed — ${cityName || 'GPS coordinates detected'}`
+    : `⚠️ Using approximate location — allow GPS for better results`;
+  document.getElementById('nm-gps-status').style.background = locationKnown ? 'linear-gradient(135deg,#ecfdf5,#d1fae5)' : 'linear-gradient(135deg,#fffbeb,#fef3c7)';
+  document.getElementById('nm-gps-status').style.borderColor = locationKnown ? '#6ee7b7' : '#fcd34d';
+  document.getElementById('nm-gps-status').querySelector('div').style.display = 'none';
+  document.getElementById('nm-gps-status').style.color = locationKnown ? '#065f46' : '#92400e';
+
+  // Render map iframe with real hospitals
+  await renderNearbyMap(lat, lng);
+
+  // Build external links
+  const zoomLevel = nmRadius <= 5 ? 14 : nmRadius <= 10 ? 13 : nmRadius <= 20 ? 12 : 11;
+  const mapsBase = `https://www.google.com/maps/search/`;
+  const coordStr = `@${lat},${lng},${zoomLevel}z`;
+  document.getElementById('nm-gmaps-link').href = `${mapsBase}hospitals+near+me/${coordStr}`;
+  document.getElementById('nm-emergency-link').href = `${mapsBase}emergency+hospital/${coordStr}`;
+  document.getElementById('nm-clinic-link').href = `${mapsBase}clinic+near+me/${coordStr}`;
+
+  const searches = [
+    { label: "🏥 General Hospitals", q: "general+hospital" },
+    { label: "🚨 Emergency / A&E",   q: "emergency+hospital" },
+    { label: "👶 Children's Hospital", q: "children+hospital" },
+    { label: "❤️ Heart / Cardiac",   q: "cardiac+hospital" },
+    { label: "🦴 Orthopedic",        q: "orthopedic+hospital" },
+    { label: "🧠 Neurology",         q: "neurology+hospital" },
+    { label: "👩 Women's Health",   q: "womens+hospital" },
+    { label: "🔬 Diagnostics / Lab", q: "diagnostic+center" },
+    { label: "💊 Pharmacy",          q: "pharmacy+near+me" },
+    { label: "🩺 General Physician", q: "general+physician+clinic" },
+  ];
+  document.getElementById('nm-search-links').innerHTML = searches.map(s => `
+    <a href="${mapsBase}${s.q}/${coordStr}" target="_blank"
+      style="display:flex;align-items:center;gap:8px;padding:11px 14px;border-radius:11px;
+        background:#fff;border:1.5px solid #e2e8f0;font-size:.78rem;font-weight:700;
+        color:var(--gray800);text-decoration:none;transition:all .15s;box-shadow:0 2px 8px rgba(0,0,0,.05)"
+      onmouseover="this.style.borderColor='#93c5fd';this.style.background='#eff6ff'"
+      onmouseout="this.style.borderColor='#e2e8f0';this.style.background='#fff'">
+      ${s.label}
+    </a>`).join('');
+
+  document.getElementById('nm-action-btns').style.display = 'flex';
+  document.getElementById('nm-info-cards').style.display = 'block';
+}
+
+/* ── Nearby Leaflet Map — Overpass API real hospitals ── */
+/* Opens Google Maps directions with live GPS as origin */
+function openDirections(e, destLat, destLng) {
+  e.preventDefault();
+  const dest = encodeURIComponent(destLat + ',' + destLng);
+  // Try to get fresh GPS for most accurate origin
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const origin = pos.coords.latitude + ',' + pos.coords.longitude;
+        userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        window.open(
+          'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(origin) +
+          '&destination=' + dest + '&travelmode=driving',
+          '_blank'
+        );
+      },
+      () => {
+        // Fallback: use last known location
+        const origin = userLocation.lat + ',' + userLocation.lng;
+        window.open(
+          'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(origin) +
+          '&destination=' + dest + '&travelmode=driving',
+          '_blank'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+    );
+  } else {
+    window.open(
+      'https://www.google.com/maps/dir/?api=1&destination=' + dest + '&travelmode=driving',
+      '_blank'
+    );
+  }
+}
+
+const SCAN_SECTION_STYLES = {
+  '🔍': 'blue', '🤔': 'purple', '⚠️': 'yellow', '✅': 'green', '💊': 'red'
+};
+
+function displayScanResult(text) {
+  document.getElementById('results-loading').style.display = 'none';
+  const el = document.getElementById('scan-results-content');
+  el.style.display = 'block';
+
+  const sections = [];
+  let cur = null;
+  text.split('\n').forEach(line => {
+    const t = line.trim();
+    const emoji = Object.keys(SCAN_SECTION_STYLES).find(e => t.startsWith(e));
+    if (emoji) { if (cur) sections.push(cur); cur = { emoji, title: t, lines: [], color: SCAN_SECTION_STYLES[emoji] }; }
+    else if (cur && t) cur.lines.push(t);
+  });
+  if (cur) sections.push(cur);
+
+  let html = `<div class="scan-success-banner">
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+    <p>AI Analysis Complete</p>
+  </div>`;
+
+  if (sections.length) {
+    sections.forEach(sec => {
+      html += `<div class="scan-section ${sec.color}">
+        <div class="scan-section-title">${sec.title}</div>
+        <div class="scan-section-body">${sec.lines.map(l=>`<p>${l}</p>`).join('')}</div>
+      </div>`;
+    });
+  } else {
+    html += `<p style="font-size:.82rem;color:#475569;line-height:1.7">${text.replace(/\n/g,'<br>')}</p>`;
+  }
+
+  el.innerHTML = html;
+}
+</script>
+</body>
+</html>
